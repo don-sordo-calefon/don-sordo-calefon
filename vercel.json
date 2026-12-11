@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/instalar/index.html" },
+    { "source": "/cliente", "destination": "/index.html" },
+    { "source": "/tecnico", "destination": "/index.html" },
+    { "source": "/caso", "destination": "/index.html" }
+  ]
+}

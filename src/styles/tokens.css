@@ -1,0 +1,50 @@
+:root {
+  /* Azul marino */
+  --navy-950: #04101f;
+  --navy-900: #071a33;
+  --navy-850: #081d3a;
+  --navy-800: #0b2447;
+  --navy-700: #133566;
+  --navy-600: #1e4a85;
+  --navy-500: #2f64a6;
+
+  /* Naranja */
+  --orange-700: #c9490a;
+  --orange-600: #ee5a0a;
+  --orange-500: #ff6b1a;
+  --orange-400: #ff8b4a;
+  --orange-100: #ffe3d1;
+
+  /* Blanco / papel */
+  --cream: #fbf6ee;
+  --cream-2: #f3ece0;
+  --paper: #ffffff;
+
+  /* Tinta */
+  --ink: #0a1b33;
+  --ink-soft: #4a5b72;
+  --ink-faint: #7b8a9e;
+
+  /* Semánticos */
+  --green: #12a150;
+  --green-dark: #0b7a3b;
+  --green-soft: #e3f7ec;
+  --red: #e23a2e;
+  --red-soft: #fdeceb;
+  --yellow: #ffc53d;
+
+  --line-dark: rgba(255, 255, 255, 0.12);
+  --line-light: rgba(10, 27, 51, 0.1);
+
+  --font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+
+  --radius-s: 14px;
+  --radius-m: 22px;
+  --radius-l: 32px;
+  --radius-xl: 44px;
+
+  --shadow-phone: 0 50px 90px -40px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-card: 0 30px 60px -35px rgba(4, 16, 31, 0.55);
+}
