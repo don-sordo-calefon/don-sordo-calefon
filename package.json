@@ -1,0 +1,31 @@
+{
+  "name": "donsordo-case-study",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 3000",
+    "build": "tsc -b && vite build",
+    "start": "tsx server/index.ts",
+    "test:rules": "tsx scripts/test-video-rules.ts && tsx scripts/test-store-rules.ts && tsx scripts/test-mercadopago-rules.ts && tsx scripts/test-finance-rules.ts",
+    "preview": "vite preview --host 0.0.0.0 --port 3000"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "lucide-react": "0.468.0",
+    "mysql2": "^3.26.1",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "22.10.2",
+    "@types/react": "19.0.2",
+    "@types/react-dom": "19.0.2",
+    "@vitejs/plugin-react": "4.3.4",
+    "tsx": "^4.23.15",
+    "typescript": "5.7.2",
+    "vite": "6.0.5"
+  },
+  "packageManager": "pnpm@11.25.0"
+}
