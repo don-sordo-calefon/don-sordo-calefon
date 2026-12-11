@@ -1,0 +1,17 @@
+# Administradores únicos del panel (correo, nunca un secreto/token)
+DSC_ADMIN_EMAIL=dueno@ejemplo.cl
+DSC_DEVELOPER_EMAIL=desarrollador@ejemplo.cl
+
+# Supabase Auth (clave pública; nunca pegar service_role en VITE_*).
+VITE_SUPABASE_URL=https://tu-proyecto.supabase.co
+VITE_SUPABASE_ANON_KEY=sb_publishable_reemplazar
+SUPABASE_URL=https://tu-proyecto.supabase.co
+SUPABASE_ANON_KEY=sb_publishable_reemplazar
+
+# Mercado Pago Chile — producción. Access Token APP_USR-* del backend únicamente.
+MERCADOPAGO_ACCESS_TOKEN=APP_USR-reemplazar-con-token-real
+MERCADOPAGO_WEBHOOK_SECRET=reemplazar-con-secreto-de-webhook
+
+# Porcentaje de comisión del desarrollador (0–100, admite dos decimales).
+# Si no se configura, el servidor usa 10.
+COMISION_PORCENTAJE=10
