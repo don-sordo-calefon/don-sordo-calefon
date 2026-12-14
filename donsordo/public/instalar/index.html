@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es-CL">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#071a33" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/brand/icon-face-512.png" />
+    <title>Don Sordo Calefón - Servicio Técnico</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #071a33; color: #fff; }
+      * { box-sizing: border-box; }
+      body { min-height: 100svh; margin: 0; background: #071a33; }
+      .topbar { min-height: 72px; width: 100%; display: flex; align-items: center; padding: 8px max(18px, calc((100vw - 760px) / 2)); background: #fff; }
+      .top-logo { display: block; width: 138px; height: 56px; object-fit: contain; object-position: left center; }
+      main { min-height: calc(100svh - 72px); width: min(100%, 760px); margin: 0 auto; padding: 14px 22px max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: clamp(10px, 2.2svh, 18px); }
+      .character { display: block; width: min(76vw, 322px); height: min(43svh, 366px); object-fit: contain; animation: greet 3.4s ease-in-out infinite; transform-origin: 50% 88%; filter: drop-shadow(0 10px 18px #0004); }
+      h1 { margin: 2px 0 0; color: #fff; font-size: clamp(2rem, 9vw, 3.2rem); line-height: .98; font-weight: 950; letter-spacing: -.045em; }
+      h1 span { display: block; margin-top: 5px; color: #ff7a1a; }
+      .subtitle { max-width: 320px; margin: 0; color: #fff; font-size: clamp(1.12rem, 4.6vw, 1.42rem); line-height: 1.25; font-weight: 650; }
+      .install { width: min(100%, 430px); min-height: 82px; display: inline-flex; align-items: center; justify-content: center; gap: 14px; border: 0; border-radius: 22px; padding: 17px 24px; background: #ff7a1a; color: #071a33; font: 900 clamp(1.45rem, 6.8vw, 2rem)/1 system-ui, sans-serif; letter-spacing: .025em; cursor: pointer; touch-action: manipulation; box-shadow: 0 7px 0 #bf4e06; }
+      .install svg { width: 32px; height: 32px; flex: 0 0 auto; }
+      .install:focus-visible { outline: 4px solid #fff; outline-offset: 5px; }
+      .install:active { transform: translateY(4px); box-shadow: 0 3px 0 #bf4e06; }
+      .install:disabled { opacity: .7; cursor: wait; }
+      @keyframes greet { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-6px) rotate(-1deg); } }
+      @media (min-width: 700px) { main { gap: 15px; } .character { height: min(40svh, 340px); } }
+      @media (max-height: 700px) { main { gap: 8px; padding-top: 8px; } .character { height: 34svh; min-height: 190px; } .install { min-height: 70px; } }
+      @media (prefers-reduced-motion: reduce) { .character { animation: none; } *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <img class="top-logo" src="/brand/don-sordo-logo.png" alt="Don Sordo Calefón" />
+    </header>
+    <main>
+      <img class="character" src="/brand/don-sordo-character-cutout.png" alt="Don Sordo con su llave inglesa y un calefón" />
+      <h1>DON SORDO <span>CALEFÓN</span></h1>
+      <p class="subtitle">Servicio Técnico Especializado en Chile</p>
+      <button class="install" id="install" type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 5-5m-5 5-5-5"/><path d="M5 17v3h14v-3"/></svg>
+        <span>INSTALAR APP</span>
+      </button>
+    </main>
+    <script>
+      let installPrompt = null;
+      const installButton = document.getElementById('install');
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+      }
+      window.addEventListener('beforeinstallprompt', (event) => {
+        event.preventDefault();
+        installPrompt = event;
+      });
+      installButton.addEventListener('click', async () => {
+        if (window.matchMedia('(display-mode: standalone)').matches) {
+          window.location.assign('/');
+          return;
+        }
+        if (!installPrompt) {
+          window.alert('En el menú del navegador, selecciona “Añadir a pantalla de inicio”.');
+          return;
+        }
+        installButton.disabled = true;
+        installPrompt.prompt();
+        await installPrompt.userChoice;
+        installPrompt = null;
+        installButton.disabled = false;
+      });
+    </script>
+  </body>
+</html>
