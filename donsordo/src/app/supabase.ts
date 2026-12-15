@@ -5,9 +5,9 @@ let client: SupabaseClient | null = null
 export function getSupabase() {
   if (client) return client
 
-  // REEMPLAZA ESTO CON TU ENLACE Y TU LLAVE REALES
+
   const url = 'https://fvzhvebitkevvybbfiom.supabase.co'
-  const anonKey = 'PEGA_AQUI_TU_LLAVE_ANON_QUE_EMPIEZA_CON_SB'
+  const anonKey = 'sb_publishable_4beHG5ggVUuj0CLAYTCKGg_1TaJXbum'
 
   if (!url || !anonKey) {
     throw new Error('Falta configurar VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY')
