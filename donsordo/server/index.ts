@@ -11,10 +11,6 @@ app.use(createApi())
 app.use(express.static(publicDir, { index: false, maxAge: '1h' }))
 app.get(/.*/, (_req, res) => res.sendFile(path.join(publicDir, 'index.html')))
 
-const port = Number(process.env.PORT || 3000)
-void ensureSchema().then(() => {
-  app.listen(port, '0.0.0.0', () => console.log(`DonSordoCalefon server listening on ${port}`))
-}).catch((error) => {
-  console.error('Database initialization failed:', error instanceof Error ? error.message : 'unknown error')
-  process.exit(1)
-})
+// En Vercel (serverless) NO se usa app.listen.
+// Solo exportamos la app para que Vercel la ejecute.
+export default app
