@@ -4,9 +4,15 @@ let client: SupabaseClient | null = null
 
 export function getSupabase() {
   if (client) return client
-  const url = import.meta.env.VITE_SUPABASE_URL?.trim()
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
-  if (!url || !anonKey) throw new Error('Falta configurar VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY')
+
+  // REEMPLAZA ESTO CON TU ENLACE Y TU LLAVE REALES
+  const url = 'https://fvzhvebitkevvybbfiom.supabase.co'
+  const anonKey = 'PEGA_AQUI_TU_LLAVE_ANON_QUE_EMPIEZA_CON_SB'
+
+  if (!url || !anonKey) {
+    throw new Error('Falta configurar VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY')
+  }
+
   client = createClient(url, anonKey, {
     auth: {
       autoRefreshToken: true,
@@ -15,14 +21,30 @@ export function getSupabase() {
       flowType: 'implicit',
     },
   })
+
   return client
 }
 
 export async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}) {
   const supabase = getSupabase()
-  const { data, error } = await supabase.auth.getSession()
-  if (error || !data.session?.access_token) throw new Error('Inicia sesión para continuar')
+  
+  // FORZAR LA LECTURA DE LA SESIÓN GUARDADA
+  const { data: { session }, error } = await supabase.auth.getSession()
+
+  if (error || !session?.access_token) {
+    // Si no hay sesión, intentar refrescar
+    const { data: refreshed } = await supabase.auth.refreshSession()
+    if (!refreshed.session?.access_token) {
+      throw new Error('Inicia sesión para continuar')
+    }
+    // Usar la sesión refrescada
+    const headers = new Headers(init.headers)
+    headers.set('authorization', `Bearer ${refreshed.session.access_token}`)
+    return fetch(input, { ...init, credentials: 'omit', headers })
+  }
+
   const headers = new Headers(init.headers)
-  headers.set('authorization', `Bearer ${data.session.access_token}`)
+  headers.set('authorization', `Bearer ${session.access_token}`)
+
   return fetch(input, { ...init, credentials: 'omit', headers })
 }
