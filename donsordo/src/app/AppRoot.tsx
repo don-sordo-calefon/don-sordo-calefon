@@ -101,20 +101,23 @@ export function AppRoot() {
         return
       }
 
-      // Fallback: construir usuario desde la sesión de Supabase
-      const pending = localStorage.getItem('dsc_role_pending')
-      const rolFallback: AppUser['role'] = pending === 'tecnico' ? 'tecnico' : 'cliente'
+      const pendingRole = localStorage.getItem('dsc_role_pending')
+      const rolFallback: AppUser['role'] = pendingRole === 'tecnico' ? 'tecnico' : 'cliente'
 
       try {
-        const pendingRole = localStorage.getItem('dsc_role_pending')
         if (pendingRole === 'cliente' || pendingRole === 'tecnico') {
-          await supabase.rpc('choose_my_profile_role', {
-            selected_role: pendingRole,
-          }).catch(() => {})
-          localStorage.removeItem('dsc_role_pending')
+          try {
+            const { error: rpcError } = await supabase.rpc('choose_my_profile_role', {
+              selected_role: pendingRole,
+            })
+            if (!rpcError) {
+              localStorage.removeItem('dsc_role_pending')
+            }
+          } catch {
+            // Si el RPC falla, no bloqueamos el ingreso
+          }
         }
 
-        // Intentar leer el perfil desde el backend
         try {
           const response = await authenticatedFetch('/api/auth/me')
           const result = (await response.json().catch(() => ({}))) as {
@@ -126,10 +129,7 @@ export function AppRoot() {
               setUsuario({
                 openId: result.user.openId,
                 email: result.user.email || session.user.email || '',
-                name:
-                  result.user.name ||
-                  session.user.user_metadata?.full_name ||
-                  'Cliente',
+                name: result.user.name || session.user.user_metadata?.full_name || 'Cliente',
                 role:
                   result.user.role === 'admin' || result.user.role === 'tecnico'
                     ? result.user.role
@@ -144,7 +144,6 @@ export function AppRoot() {
           // Si /api/auth/me falla, usamos la sesión de Supabase directamente
         }
 
-        // Fallback: usar los datos de la sesión de Supabase
         if (vivo) {
           setUsuario({
             openId: session.user.id,
@@ -156,7 +155,6 @@ export function AppRoot() {
           setErrorSesion('')
         }
       } catch {
-        // Último fallback
         if (vivo) {
           setUsuario({
             openId: session.user.id,
@@ -238,9 +236,7 @@ export function AppRoot() {
       setUsuario(result.user)
       setErrorSesion('')
     } catch (error) {
-      setErrorSesion(
-        error instanceof Error ? error.message : 'No se pudo guardar el rol'
-      )
+      setErrorSesion(error instanceof Error ? error.message : 'No se pudo guardar el rol')
     }
   }
 
