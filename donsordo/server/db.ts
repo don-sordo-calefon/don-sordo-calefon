@@ -133,6 +133,9 @@ async function applySchema() {
       mp_receipt_url TEXT NULL,
       commission_rate_bps INT NULL,
       developer_commission BIGINT NULL,
+      reserve_rate_bps INT NULL,
+      reserve_amount BIGINT NULL,
+      technician_net BIGINT NULL,
       owner_net BIGINT NULL,
       created_at BIGINT NOT NULL,
       paid_at BIGINT NULL,
@@ -193,6 +196,9 @@ async function applySchema() {
         ['mp_receipt_url', 'TEXT NULL'],
         ['commission_rate_bps', 'INT NULL'],
         ['developer_commission', 'BIGINT NULL'],
+        ['reserve_rate_bps', 'INT NULL'],
+        ['reserve_amount', 'BIGINT NULL'],
+        ['technician_net', 'BIGINT NULL'],
         ['owner_net', 'BIGINT NULL'],
       ],
     }
@@ -208,6 +214,10 @@ async function applySchema() {
     await conn.execute(`UPDATE payment_orders SET commission_rate_bps=?,
       developer_commission=FLOOR(amount * ? / 10000), owner_net=amount-FLOOR(amount * ? / 10000)
       WHERE status='authorized' AND developer_commission IS NULL`, [commission.commissionRateBps, commission.commissionRateBps, commission.commissionRateBps])
+    // Legacy authorized orders retain their historical two-way split: reserve is zero.
+    await conn.execute(`UPDATE payment_orders SET reserve_rate_bps=0,reserve_amount=0,
+      technician_net=COALESCE(owner_net,amount-COALESCE(developer_commission,0))
+      WHERE status='authorized' AND reserve_rate_bps IS NULL`)
     const [mediaMigration] = await conn.execute<mysql.RowDataPacket[]>('SELECT id FROM app_migrations WHERE id=?', ['2026-12-10-media-upload-completion'])
     if (mediaMigration.length === 0) {
       await conn.query(`UPDATE media SET expires_at=COALESCE(expires_at,created_at+432000000),uploaded_at=created_at
@@ -215,11 +225,13 @@ async function applySchema() {
       await conn.execute('INSERT INTO app_migrations (id,applied_at) VALUES (?,?)', ['2026-12-10-media-upload-completion', Date.now()])
     }
     const now = Date.now()
-    const ownerAdmin = (process.env.DSC_ADMIN_EMAIL || '').trim().toLowerCase()
-    if (ownerAdmin) await conn.execute(
+    const ownerEmail = 'donsordocalefon@gmail.com'
+    const developerEmail = 'andreheredia.oficial@gmail.com'
+    await conn.execute(
       'INSERT INTO team_access (email,role,created_by,created_at,updated_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE role=VALUES(role),updated_at=VALUES(updated_at)',
-      [ownerAdmin, 'admin', 'system', now, now],
+      [ownerEmail, 'tecnico', 'system', now, now],
     )
+    if (developerEmail) await conn.execute('DELETE FROM team_access WHERE email=?', [developerEmail])
     await conn.execute('INSERT IGNORE INTO settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)', ['domicilio', 0, now])
     await conn.execute('INSERT IGNORE INTO settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)', ['reparacion_base', 0, now])
 
