@@ -10,7 +10,7 @@ import { db, ensureSchema, getPricing } from './db'
 import { expiresAtFrom, inspectSilentVideo, MIN_CLIENT_VIDEO_SECONDS } from './video-validation'
 import { normalizeStoreOrder } from './store-rules'
 import { internalMercadoPagoStatus, matchesMercadoPagoOrder, trustedMercadoPagoLink, verifyMercadoPagoSignature, type MercadoPagoPayment } from './mercadopago-rules'
-import { parseCommissionPercent, splitApprovedAmount } from './finance-rules'
+import { parseCommissionPercent, parseReservePercent, splitApprovedAmount } from './finance-rules'
 import { supabaseForAdmin, supabaseForUser } from './supabase'
 
 type StaffRole = 'tecnico' | 'admin'
@@ -29,10 +29,10 @@ async function logAppError(area: string, responsibility: string, message: string
   } catch { console.error('No se pudo persistir el log de error') }
 }
 
-function adminEmails() {
-  return [process.env.DSC_ADMIN_EMAIL, process.env.DSC_DEVELOPER_EMAIL]
-    .map((value) => (value || '').trim().toLowerCase()).filter(Boolean)
-}
+const OWNER_EMAIL = 'donsordocalefon@gmail.com'
+const DEFAULT_DEVELOPER_EMAIL = 'andreheredia.oficial@gmail.com'
+function developerEmail() { return DEFAULT_DEVELOPER_EMAIL }
+function protectedEmails() { return new Set([OWNER_EMAIL, developerEmail()]) }
 
 function rutValido(value: string) {
   const normalized = value.toUpperCase().replace(/[.\s]/g, '')
@@ -63,9 +63,14 @@ async function currentUser(req: Request) {
     .maybeSingle()
   if (profileError || !profile) return null
   const email = String(authUser.email || profile.email || '').trim().toLowerCase()
-  const role: AppUser['role'] = adminEmails().includes(email)
-    ? 'admin'
-    : profile.role === 'tecnico' ? 'tecnico' : 'cliente'
+  let role: AppUser['role']
+  if (email === developerEmail()) role = 'admin'
+  else if (email === OWNER_EMAIL) role = 'tecnico'
+  else {
+    await ensureSchema()
+    const [access] = await db().execute<any[]>('SELECT role FROM team_access WHERE email=? LIMIT 1', [email])
+    role = access[0]?.role === 'tecnico' ? 'tecnico' : 'cliente'
+  }
   return {
     openId: authUser.id,
     email,
@@ -85,11 +90,11 @@ async function requireUser(req: AuthedRequest, res: Response, next: NextFunction
 }
 function adminOnly(req: AuthedRequest, res: Response, next: NextFunction) {
   const email = req.user?.email.trim().toLowerCase()
-  if (req.user?.role !== 'admin' || !email || !adminEmails().includes(email)) return res.status(403).json({ error: 'Acceso reservado al dueño y al administrador desarrollador' })
+  if (req.user?.role !== 'admin' || !email || email !== developerEmail()) return res.status(403).json({ error: 'Acceso reservado al administrador desarrollador' })
   return next()
 }
 function staffOnly(req: AuthedRequest, res: Response, next: NextFunction) {
-  if (req.user?.role !== 'admin' && req.user?.role !== 'tecnico') return res.status(403).json({ error: 'Acceso reservado al equipo técnico' })
+  if (req.user?.role !== 'tecnico') return res.status(403).json({ error: 'Acceso reservado al equipo técnico' })
   return next()
 }
 function safeOrigin(value: unknown, req: Request) {
@@ -218,10 +223,11 @@ async function applyMercadoPagoPayment(payment: MercadoPagoPayment) {
         }
         const nextStatus = eligible ? 'authorized' : 'review_required'
         const rate = parseCommissionPercent(process.env.COMISION_PORCENTAJE)
-        const split = eligible ? splitApprovedAmount(amount, rate.ratePercent) : null
+        const reserve = parseReservePercent(process.env.RESERVA_PORCENTAJE)
+        const split = eligible ? splitApprovedAmount(amount, rate.ratePercent, reserve.ratePercent) : null
         await conn.execute(`UPDATE payment_orders SET status=?,mp_payment_id=?,mp_status=?,mp_receipt_url=?,paid_at=?,stock_reserved=0,
-          commission_rate_bps=?,developer_commission=?,owner_net=? WHERE id=? AND status=?`,
-          [nextStatus, paymentId, providerStatus, receiptUrl, updatedAt, split?.commissionRateBps ?? null, split?.developerCommission ?? null, split?.ownerNet ?? null, orderId, 'pending'])
+          commission_rate_bps=?,developer_commission=?,reserve_rate_bps=?,reserve_amount=?,technician_net=?,owner_net=? WHERE id=? AND status=?`,
+          [nextStatus, paymentId, providerStatus, receiptUrl, updatedAt, split?.commissionRateBps ?? null, split?.developerCommission ?? null, split?.reserveRateBps ?? null, split?.reserveAmount ?? null, split?.technicianNet ?? null, split?.technicianNet ?? null, orderId, 'pending'])
         if (eligible && order.kind === 'reparacion' && order.request_id) await conn.execute('UPDATE service_requests SET status=? WHERE id=? AND status=?', ['pagada', order.request_id, 'aceptada'])
       } else if (order.status === 'review_required') {
         await conn.execute('UPDATE payment_orders SET mp_payment_id=?,mp_status=?,mp_receipt_url=?,paid_at=COALESCE(paid_at,?) WHERE id=?', [paymentId, providerStatus, receiptUrl, updatedAt, orderId])
@@ -341,7 +347,7 @@ export function createApi() {
 
   app.get('/api/data', requireUser, async (req: AuthedRequest, res) => {
     await ensureSchema()
-    const isStaff = req.user!.role !== 'cliente'
+    const isStaff = req.user!.role === 'tecnico'
     const [requestRows] = await db().execute<any[]>(
       isStaff
         ? 'SELECT r.*,m.expires_at video_expires_at,tm.expires_at response_expires_at FROM service_requests r LEFT JOIN media m ON m.id=r.client_video_id LEFT JOIN media tm ON tm.id=r.technician_video_id ORDER BY r.created_at DESC LIMIT 300'
@@ -363,7 +369,7 @@ export function createApi() {
   })
 
   app.get('/api/requests', requireUser, async (req: AuthedRequest, res) => {
-    const staff = req.user!.role !== 'cliente'
+    const staff = req.user!.role === 'tecnico'
     const [rows] = await db().execute<any[]>(staff ? 'SELECT r.*,m.expires_at video_expires_at,tm.expires_at response_expires_at FROM service_requests r LEFT JOIN media m ON m.id=r.client_video_id LEFT JOIN media tm ON tm.id=r.technician_video_id ORDER BY r.created_at DESC LIMIT 300' : 'SELECT r.*,m.expires_at video_expires_at,tm.expires_at response_expires_at FROM service_requests r LEFT JOIN media m ON m.id=r.client_video_id LEFT JOIN media tm ON tm.id=r.technician_video_id WHERE r.client_id=? ORDER BY r.created_at DESC LIMIT 100', staff ? [] : [req.user!.openId])
     return res.json(rows.map(mapRequest))
   })
@@ -413,7 +419,7 @@ export function createApi() {
     const seconds = Math.floor(Number(req.body?.duration || 0))
     const isVideo = ['client-video', 'tech-video'].includes(purpose)
     const adminPurpose = purpose === 'product-image'
-    if ((!isVideo && !adminPurpose) || (purpose === 'tech-video' && req.user!.role === 'cliente') || (adminPurpose && req.user!.role !== 'admin') || (purpose === 'client-video' && req.user!.role !== 'cliente')) return res.status(403).json({ error: 'Tipo de archivo no permitido' })
+    if ((!isVideo && !adminPurpose) || (purpose === 'tech-video' && req.user!.role !== 'tecnico') || (adminPurpose && req.user!.role !== 'tecnico') || (purpose === 'client-video' && req.user!.role !== 'cliente')) return res.status(403).json({ error: 'Tipo de archivo no permitido' })
     if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > (adminPurpose ? 8 : 28) * 1024 * 1024) return res.status(413).json({ error: 'Archivo supera el límite permitido' })
     if (isVideo && (!mime.startsWith('video/') || seconds < (purpose === 'client-video' ? 60 : 1))) return res.status(400).json({ error: purpose === 'client-video' ? 'El video de falla debe durar al menos 1 minuto' : 'Video no válido' })
     if (adminPurpose && !['image/jpeg', 'image/png', 'image/webp'].includes(mime)) return res.status(400).json({ error: 'La foto debe ser JPG, PNG o WebP' })
@@ -458,7 +464,7 @@ export function createApi() {
     const [rows] = await db().execute<any[]>(
       `SELECT m.object_key,m.expires_at FROM media m JOIN service_requests r
        ON r.client_video_id=m.id OR r.technician_video_id=m.id
-       WHERE m.id=? AND (r.client_id=? OR ? IN ('admin','tecnico')) LIMIT 1`,
+       WHERE m.id=? AND (r.client_id=? OR ?='tecnico') LIMIT 1`,
       [req.params.id, req.user!.openId, req.user!.role],
     )
     if (!rows.length) return res.status(404).json({ error: 'Video no disponible' })
@@ -473,7 +479,7 @@ export function createApi() {
     const [rows] = await db().execute<any[]>(
       `SELECT m.object_key,m.expires_at,m.mime FROM media m JOIN service_requests r
        ON r.client_video_id=m.id OR r.technician_video_id=m.id
-       WHERE m.id=? AND (r.client_id=? OR ? IN ('admin','tecnico')) LIMIT 1`,
+       WHERE m.id=? AND (r.client_id=? OR ?='tecnico') LIMIT 1`,
       [req.params.id, req.user!.openId, req.user!.role],
     )
     if (!rows.length) return res.status(404).json({ error: 'Video no disponible' })
@@ -543,7 +549,7 @@ export function createApi() {
       CASE WHEN u.open_id IS NULL THEN 0 ELSE 1 END AS registrado
       FROM team_access a LEFT JOIN users u ON LOWER(u.email)=a.email
       ORDER BY CASE WHEN a.role='admin' THEN 0 ELSE 1 END,a.email`)
-    const privileged = new Set(adminEmails())
+    const privileged = protectedEmails()
     return res.json(rows.map((row) => ({ email: row.email, nombre: row.name || '', role: 'tecnico', registrado: Boolean(row.registrado), principal: privileged.has(String(row.email).toLowerCase()), creadoEn: Number(row.created_at) })))
   })
   app.put('/api/admin/team', requireUser, adminOnly, async (req: AuthedRequest, res) => {
@@ -552,7 +558,7 @@ export function createApi() {
     const role = String(req.body?.role || '')
     const at = email.indexOf('@')
     if (email.length > 320 || email.includes(' ') || at < 1 || at !== email.lastIndexOf('@') || !email.slice(at + 1).includes('.') || role !== 'tecnico') return res.status(400).json({ error: 'Sólo se pueden autorizar cuentas con rol técnico' })
-    if (adminEmails().includes(email)) return res.status(409).json({ error: 'El dueño y el desarrollador se autorizan mediante configuración, no desde el equipo' })
+    if (protectedEmails().has(email)) return res.status(409).json({ error: 'El dueño y el desarrollador se autorizan mediante configuración, no desde el equipo' })
     const conn = await db().getConnection()
     try {
       await conn.beginTransaction()
@@ -570,7 +576,7 @@ export function createApi() {
     await ensureSchema()
     const email = String(req.body?.email || '').trim().toLowerCase()
     if (!email) return res.status(400).json({ error: 'Correo no válido' })
-    if (adminEmails().includes(email)) return res.status(409).json({ error: 'El dueño y el desarrollador no se pueden retirar del acceso administrativo' })
+    if (protectedEmails().has(email)) return res.status(409).json({ error: 'El dueño y el desarrollador no se pueden retirar del acceso administrativo' })
     const conn = await db().getConnection()
     try {
       await conn.beginTransaction()
@@ -592,7 +598,7 @@ export function createApi() {
     const [rows] = await db().query<any[]>('SELECT id,name,brand,price,stock,photo_url,created_at FROM products WHERE active=1 ORDER BY created_at ASC')
     return res.json(rows.map((p) => ({ id: p.id, nombre: p.name, marca: p.brand, precio: Number(p.price), stock: Number(p.stock), foto: p.photo_url, creadoEn: Number(p.created_at) })))
   })
-  app.post('/api/products', requireUser, adminOnly, async (req: AuthedRequest, res) => {
+  app.post('/api/products', requireUser, staffOnly, async (req: AuthedRequest, res) => {
     const name = String(req.body?.nombre || '').trim().slice(0, 191)
     const brand = String(req.body?.marca || '').trim().slice(0, 191)
     const price = Math.floor(Number(req.body?.precio))
@@ -606,7 +612,7 @@ export function createApi() {
     await db().execute('INSERT INTO products (id,name,brand,price,stock,photo_url,created_at,active) VALUES (?,?,?,?,?,?,?,1)', [productId, name, brand, price, stock, photo, now()])
     return res.status(201).json({ id: productId })
   })
-  app.patch('/api/products/:id', requireUser, adminOnly, async (req, res) => {
+  app.patch('/api/products/:id', requireUser, staffOnly, async (req, res) => {
     const name = String(req.body?.nombre || '').trim().slice(0, 191)
     const brand = String(req.body?.marca || '').trim().slice(0, 191)
     const price = Math.floor(Number(req.body?.precio))
@@ -616,7 +622,7 @@ export function createApi() {
     if (!result.affectedRows) return res.status(404).json({ error: 'Repuesto no encontrado' })
     return res.json({ ok: true })
   })
-  app.delete('/api/products/:id', requireUser, adminOnly, async (req, res) => {
+  app.delete('/api/products/:id', requireUser, staffOnly, async (req, res) => {
     const [result] = await db().execute<any>('UPDATE products SET active=0 WHERE id=?', [req.params.id])
     return result.affectedRows ? res.status(204).end() : res.status(404).json({ error: 'Producto no encontrado' })
   })
@@ -646,30 +652,34 @@ export function createApi() {
   app.get('/api/admin/finances', requireUser, adminOnly, async (req, res) => {
     await ensureSchema()
     const range = monthRange(req.query.month)
-    const [rows] = await db().execute<any[]>(`SELECT p.id,p.kind,p.request_id,p.amount,p.commission_rate_bps,p.developer_commission,p.owner_net,p.mp_payment_id,p.paid_at,
+    const [rows] = await db().execute<any[]>(`SELECT p.id,p.kind,p.request_id,p.amount,p.commission_rate_bps,p.developer_commission,p.reserve_rate_bps,p.reserve_amount,p.technician_net,p.owner_net,p.mp_payment_id,p.paid_at,
       u.name client_name,u.email
       FROM payment_orders p LEFT JOIN users u ON u.open_id=p.user_id
       WHERE p.status='authorized' AND p.paid_at>=? AND p.paid_at<? ORDER BY p.paid_at ASC`, [range.start, range.end])
     const orders = rows.map((row) => ({
       id: String(row.id), cliente: String(row.client_name || row.email || ''), tipo: String(row.kind), solicitudId: String(row.request_id || ''),
       monto: Number(row.amount), tasaBps: Number(row.commission_rate_bps || 0), comision: Number(row.developer_commission || 0),
-      saldoDueno: Number(row.owner_net ?? Number(row.amount) - Number(row.developer_commission || 0)), fecha: Number(row.paid_at || 0), pagoId: String(row.mp_payment_id || ''),
+      reservaTasaBps: Number(row.reserve_rate_bps || 0), reservaImpuestosPermisos: Number(row.reserve_amount || 0),
+      netoTecnico: Number(row.technician_net ?? row.owner_net ?? Number(row.amount) - Number(row.developer_commission || 0) - Number(row.reserve_amount || 0)), fecha: Number(row.paid_at || 0), pagoId: String(row.mp_payment_id || ''),
     }))
-    return res.json({ month: range.month, porcentajeConfigurado: parseCommissionPercent(process.env.COMISION_PORCENTAJE).ratePercent, cantidad: orders.length, montoTotal: orders.reduce((total, order) => total + order.monto, 0), comisionDesarrollador: orders.reduce((total, order) => total + order.comision, 0), saldoDueno: orders.reduce((total, order) => total + order.saldoDueno, 0), ordenes: orders })
+    return res.json({ month: range.month, porcentajeConfigurado: parseCommissionPercent(process.env.COMISION_PORCENTAJE).ratePercent, reservaPorcentajeConfigurado: parseReservePercent(process.env.RESERVA_PORCENTAJE).ratePercent, cantidad: orders.length, montoTotal: orders.reduce((total, order) => total + order.monto, 0), comisionDesarrollador: orders.reduce((total, order) => total + order.comision, 0), reservaImpuestosPermisos: orders.reduce((total, order) => total + order.reservaImpuestosPermisos, 0), netoTecnicos: orders.reduce((total, order) => total + order.netoTecnico, 0), ordenes: orders })
   })
   app.get('/api/admin/finances.csv', requireUser, adminOnly, async (req, res) => {
     await ensureSchema()
     const range = monthRange(req.query.month)
-    const [rows] = await db().execute<any[]>(`SELECT p.id,p.kind,p.request_id,p.amount,p.commission_rate_bps,p.developer_commission,p.owner_net,p.mp_payment_id,p.paid_at,
+    const [rows] = await db().execute<any[]>(`SELECT p.id,p.kind,p.request_id,p.amount,p.commission_rate_bps,p.developer_commission,p.reserve_rate_bps,p.reserve_amount,p.technician_net,p.owner_net,p.mp_payment_id,p.paid_at,
       u.name client_name,u.email
       FROM payment_orders p LEFT JOIN users u ON u.open_id=p.user_id
       WHERE p.status='authorized' AND p.paid_at>=? AND p.paid_at<? ORDER BY p.paid_at ASC`, [range.start, range.end])
-    const header = ['pedido', 'fecha_pago', 'cliente', 'tipo', 'solicitud', 'pago_mercadopago', 'monto_total_clp', 'comision_porcentaje', 'comision_desarrollador_clp', 'saldo_dueno_clp']
-    const lines = rows.map((row) => [row.id, new Date(Number(row.paid_at || 0)).toISOString(), row.client_name || row.email || '', row.kind, row.request_id || '', row.mp_payment_id || '', Number(row.amount), (Number(row.commission_rate_bps || 0) / 100).toFixed(2), Number(row.developer_commission || 0), Number(row.owner_net ?? Number(row.amount) - Number(row.developer_commission || 0))].map(csvField).join(','))
+    const header = ['pedido', 'fecha_pago', 'cliente', 'tipo', 'solicitud', 'pago_mercadopago', 'monto_total_clp', 'comision_porcentaje', 'comision_desarrollador_clp', 'reserva_porcentaje', 'reserva_impuestos_permisos_clp', 'neto_tecnico_clp']
+    const technicianNet = (row: any) => Number(row.technician_net ?? row.owner_net ?? Number(row.amount) - Number(row.developer_commission || 0) - Number(row.reserve_amount || 0))
+    const reserveAmount = (row: any) => Number(row.reserve_amount || 0)
+    const lines = rows.map((row) => [row.id, new Date(Number(row.paid_at || 0)).toISOString(), row.client_name || row.email || '', row.kind, row.request_id || '', row.mp_payment_id || '', Number(row.amount), (Number(row.commission_rate_bps || 0) / 100).toFixed(2), Number(row.developer_commission || 0), (Number(row.reserve_rate_bps || 0) / 100).toFixed(2), reserveAmount(row), technicianNet(row)].map(csvField).join(','))
     const totalAmount = rows.reduce((total, row) => total + Number(row.amount), 0)
     const totalCommission = rows.reduce((total, row) => total + Number(row.developer_commission || 0), 0)
-    const totalOwnerNet = rows.reduce((total, row) => total + Number(row.owner_net ?? Number(row.amount) - Number(row.developer_commission || 0)), 0)
-    lines.push(['TOTAL_MES', '', '', '', '', '', totalAmount, '', totalCommission, totalOwnerNet].map(csvField).join(','))
+    const totalReserve = rows.reduce((total, row) => total + reserveAmount(row), 0)
+    const totalTechnicianNet = rows.reduce((total, row) => total + technicianNet(row), 0)
+    lines.push(['TOTAL_MES', '', '', '', '', '', totalAmount, '', totalCommission, '', totalReserve, totalTechnicianNet].map(csvField).join(','))
     const csv = `\uFEFF${header.map(csvField).join(',')}\r\n${lines.join('\r\n')}\r\n`
     res.setHeader('Content-Type', 'text/csv; charset=utf-8')
     res.setHeader('Content-Disposition', `attachment; filename="donsordo-finanzas-${range.month}.csv"`)
@@ -681,10 +691,11 @@ export function createApi() {
     const rateBps = parseCommissionPercent(process.env.COMISION_PORCENTAJE).commissionRateBps
     const [rows] = await db().execute<any[]>(`SELECT COUNT(*) cantidad,COALESCE(SUM(amount),0) bruto,
       COALESCE(SUM(COALESCE(developer_commission,FLOOR(amount * ? / 10000))),0) comision,
-      COALESCE(SUM(COALESCE(owner_net,amount-COALESCE(developer_commission,FLOOR(amount * ? / 10000)))),0) neto
+      COALESCE(SUM(COALESCE(reserve_amount,0)),0) reserva,
+      COALESCE(SUM(COALESCE(technician_net,owner_net,amount-COALESCE(developer_commission,FLOOR(amount * ? / 10000))-COALESCE(reserve_amount,0))),0) neto
       FROM payment_orders WHERE status='authorized'`, [rateBps, rateBps])
     const item = rows[0] || {}
-    return res.json({ cantidad: Number(item.cantidad || 0), bruto: Number(item.bruto || 0), comision: Number(item.comision || 0), neto: Number(item.neto || 0) })
+    return res.json({ cantidad: Number(item.cantidad || 0), bruto: Number(item.bruto || 0), comision: Number(item.comision || 0), reservaImpuestosPermisos: Number(item.reserva || 0), neto: Number(item.neto || 0) })
   })
   app.post('/api/payments/checkout', requireUser, async (req: AuthedRequest, res) => {
     const origin = safeOrigin(req.body?.origin, req)
