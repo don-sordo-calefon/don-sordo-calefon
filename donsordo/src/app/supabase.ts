@@ -32,3 +32,4 @@ export async function authenticatedFetch(input: RequestInfo | URL, init: Request
 
   return fetch(input, { ...init, credentials: 'omit', headers })
 }
+ 
