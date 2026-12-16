@@ -101,13 +101,16 @@ export function AppRoot() {
         return
       }
 
+      // Fallback: construir usuario desde la sesión de Supabase
+      const pending = localStorage.getItem('dsc_role_pending')
+      const rolFallback: AppUser['role'] = pending === 'tecnico' ? 'tecnico' : 'cliente'
+
       try {
         const pendingRole = localStorage.getItem('dsc_role_pending')
         if (pendingRole === 'cliente' || pendingRole === 'tecnico') {
-          const { error } = await supabase.rpc('choose_my_profile_role', {
+          await supabase.rpc('choose_my_profile_role', {
             selected_role: pendingRole,
-          })
-          if (error) throw error
+          }).catch(() => {})
           localStorage.removeItem('dsc_role_pending')
         }
 
@@ -141,11 +144,7 @@ export function AppRoot() {
           // Si /api/auth/me falla, usamos la sesión de Supabase directamente
         }
 
-        // Fallback: construir usuario desde la sesión de Supabase
-        const pending = localStorage.getItem('dsc_role_pending')
-        const rolFallback: AppUser['role'] =
-          pending === 'tecnico' ? 'tecnico' : 'cliente'
-
+        // Fallback: usar los datos de la sesión de Supabase
         if (vivo) {
           setUsuario({
             openId: session.user.id,
@@ -156,15 +155,14 @@ export function AppRoot() {
           })
           setErrorSesion('')
         }
-      } catch (error) {
-        // Último fallback: usar datos de la sesión aunque el backend falle
+      } catch {
+        // Último fallback
         if (vivo) {
-          const pending = localStorage.getItem('dsc_role_pending')
           setUsuario({
             openId: session.user.id,
             email: session.user.email || '',
             name: session.user.user_metadata?.full_name || 'Cliente',
-            role: pending === 'tecnico' ? 'tecnico' : 'cliente',
+            role: rolFallback,
             roleSelected: true,
           })
           setErrorSesion('')
