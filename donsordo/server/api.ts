@@ -659,10 +659,11 @@ export function createApi() {
     const orders = rows.map((row) => ({
       id: String(row.id), cliente: String(row.client_name || row.email || ''), tipo: String(row.kind), solicitudId: String(row.request_id || ''),
       monto: Number(row.amount), tasaBps: Number(row.commission_rate_bps || 0), comision: Number(row.developer_commission || 0),
-      reservaTasaBps: Number(row.reserve_rate_bps || 0), reservaImpuestosPermisos: Number(row.reserve_amount || 0),
+      reservaTasaBps: Number(row.reserve_rate_bps || 0), reserva: Number(row.reserve_amount || 0), reservaImpuestosPermisos: Number(row.reserve_amount || 0),
       netoTecnico: Number(row.technician_net ?? row.owner_net ?? Number(row.amount) - Number(row.developer_commission || 0) - Number(row.reserve_amount || 0)), fecha: Number(row.paid_at || 0), pagoId: String(row.mp_payment_id || ''),
     }))
-    return res.json({ month: range.month, porcentajeConfigurado: parseCommissionPercent(process.env.COMISION_PORCENTAJE).ratePercent, reservaPorcentajeConfigurado: parseReservePercent(process.env.RESERVA_PORCENTAJE).ratePercent, cantidad: orders.length, montoTotal: orders.reduce((total, order) => total + order.monto, 0), comisionDesarrollador: orders.reduce((total, order) => total + order.comision, 0), reservaImpuestosPermisos: orders.reduce((total, order) => total + order.reservaImpuestosPermisos, 0), netoTecnicos: orders.reduce((total, order) => total + order.netoTecnico, 0), ordenes: orders })
+    const reserva = orders.reduce((total, order) => total + order.reserva, 0)
+    return res.json({ month: range.month, porcentajeConfigurado: parseCommissionPercent(process.env.COMISION_PORCENTAJE).ratePercent, reservaPorcentajeConfigurado: parseReservePercent(process.env.RESERVA_PORCENTAJE).ratePercent, cantidad: orders.length, montoTotal: orders.reduce((total, order) => total + order.monto, 0), comisionDesarrollador: orders.reduce((total, order) => total + order.comision, 0), reserva, reservaImpuestosPermisos: reserva, netoTecnicos: orders.reduce((total, order) => total + order.netoTecnico, 0), ordenes: orders })
   })
   app.get('/api/admin/finances.csv', requireUser, adminOnly, async (req, res) => {
     await ensureSchema()
@@ -695,7 +696,7 @@ export function createApi() {
       COALESCE(SUM(COALESCE(technician_net,owner_net,amount-COALESCE(developer_commission,FLOOR(amount * ? / 10000))-COALESCE(reserve_amount,0))),0) neto
       FROM payment_orders WHERE status='authorized'`, [rateBps, rateBps])
     const item = rows[0] || {}
-    return res.json({ cantidad: Number(item.cantidad || 0), bruto: Number(item.bruto || 0), comision: Number(item.comision || 0), reservaImpuestosPermisos: Number(item.reserva || 0), neto: Number(item.neto || 0) })
+    return res.json({ cantidad: Number(item.cantidad || 0), bruto: Number(item.bruto || 0), comision: Number(item.comision || 0), reserva: Number(item.reserva || 0), reservaImpuestosPermisos: Number(item.reserva || 0), neto: Number(item.neto || 0) })
   })
   app.post('/api/payments/checkout', requireUser, async (req: AuthedRequest, res) => {
     const origin = safeOrigin(req.body?.origin, req)
