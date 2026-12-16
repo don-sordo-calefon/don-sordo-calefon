@@ -13,7 +13,7 @@ export function getSupabase() {
       autoRefreshToken: true,
       detectSessionInUrl: true,
       persistSession: true,
-      flowType: 'implicit',
+      flowType: 'pkce',
     },
   })
 
