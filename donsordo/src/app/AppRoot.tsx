@@ -101,72 +101,33 @@ export function AppRoot() {
         return
       }
 
+      // USAR DIRECTAMENTE LOS DATOS DE LA SESIÓN DE SUPABASE
+      // Sin depender de /api/auth/me
       const pendingRole = localStorage.getItem('dsc_role_pending')
       const rolFallback: AppUser['role'] = pendingRole === 'tecnico' ? 'tecnico' : 'cliente'
 
-      try {
-        if (pendingRole === 'cliente' || pendingRole === 'tecnico') {
-          try {
-            const { error: rpcError } = await supabase.rpc('choose_my_profile_role', {
-              selected_role: pendingRole,
-            })
-            if (!rpcError) {
-              localStorage.removeItem('dsc_role_pending')
-            }
-          } catch {
-            // Si el RPC falla, no bloqueamos el ingreso
-          }
-        }
+      if (vivo) {
+        setUsuario({
+          openId: session.user.id,
+          email: session.user.email || '',
+          name: session.user.user_metadata?.full_name || 'Cliente',
+          role: rolFallback,
+          roleSelected: true,
+        })
+        setErrorSesion('')
+        setCargandoSesion(false)
+      }
 
+      // Intentar guardar el rol pendiente en segundo plano (sin bloquear)
+      if (pendingRole === 'cliente' || pendingRole === 'tecnico') {
         try {
-          const response = await authenticatedFetch('/api/auth/me')
-          const result = (await response.json().catch(() => ({}))) as {
-            user?: Partial<AppUser>
-            error?: string
-          }
-          if (response.ok && result.user?.openId) {
-            if (vivo) {
-              setUsuario({
-                openId: result.user.openId,
-                email: result.user.email || session.user.email || '',
-                name: result.user.name || session.user.user_metadata?.full_name || 'Cliente',
-                role:
-                  result.user.role === 'admin' || result.user.role === 'tecnico'
-                    ? result.user.role
-                    : 'cliente',
-                roleSelected: Boolean(result.user.roleSelected),
-              })
-              setErrorSesion('')
-            }
-            return
-          }
+          await supabase.rpc('choose_my_profile_role', {
+            selected_role: pendingRole,
+          })
+          localStorage.removeItem('dsc_role_pending')
         } catch {
-          // Si /api/auth/me falla, usamos la sesión de Supabase directamente
+          // Si falla, no importa, el usuario ya está dentro
         }
-
-        if (vivo) {
-          setUsuario({
-            openId: session.user.id,
-            email: session.user.email || '',
-            name: session.user.user_metadata?.full_name || 'Cliente',
-            role: rolFallback,
-            roleSelected: true,
-          })
-          setErrorSesion('')
-        }
-      } catch {
-        if (vivo) {
-          setUsuario({
-            openId: session.user.id,
-            email: session.user.email || '',
-            name: session.user.user_metadata?.full_name || 'Cliente',
-            role: rolFallback,
-            roleSelected: true,
-          })
-          setErrorSesion('')
-        }
-      } finally {
-        if (vivo) setCargandoSesion(false)
       }
     }
 
