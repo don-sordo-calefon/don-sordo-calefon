@@ -17,7 +17,7 @@ import {
   IcTienda,
 } from '../icons'
 
-type Tab = 'inicio' | 'solicitudes' | 'tienda'
+type Tab = 'inicio' | 'solicitudes' | 'tienda' | 'pagos'
 
 export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () => void }) {
   const { solicitudes, productos, recibos, crearSolicitud, decidir, user, checkoutReparacion, checkoutTienda, perfil, guardarPerfil, cargando, consultarPago, recargar } = useApp()
@@ -113,6 +113,7 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
           badge: solicitudes.filter((s) => s.estado === 'respondida').length,
         },
         { id: 'tienda', etiqueta: 'Tienda', icono: <IcTienda size={24} /> },
+        { id: 'pagos', etiqueta: 'Mis pagos', icono: <span aria-hidden="true">$</span> },
       ]}
     />
   )
@@ -152,6 +153,7 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
       ) : null}
 
       {tab === 'tienda' ? <Tienda productos={productos} recibos={recibos} onAviso={aviso.mostrar} onCheckout={pagarTienda} /> : null}
+      {tab === 'pagos' ? <PagosCliente recibos={recibos} /> : null}
 
       {pagoRetorno ? <div className={`a-resultado ${pagoRetorno === 'confirmado' ? 'a-resultado--ok' : pagoRetorno === 'pendiente' ? 'a-resultado--no' : ''}`} role="status" aria-live="polite">
         <b>{pagoRetorno === 'confirmado' ? 'Pago Exitoso' : pagoRetorno === 'verificando' ? 'Verificando pago…' : 'Pago aún no confirmado'}</b>
@@ -403,6 +405,14 @@ function Detalle({
             <span className="a-cotizacion__lbl">Presupuesto final</span>
             <strong className="a-cotizacion__num">{clp(solicitud.precio)}</strong>
             <span className="a-cotizacion__nota">Domicilio {clp(solicitud.visitaDomicilio ?? 0)} · reparación {clp(solicitud.precioReparacion ?? solicitud.precio)}</span>
+            {['respondida', 'aceptada'].includes(solicitud.estado) ? <section className="a-bloque a-payment-split" aria-label="Desglose referencial del presupuesto">
+              <h2 className="a-bloque__titulo"><span>$</span> Desglose referencial</h2>
+              <div className="a-admin-linea"><span>Total bruto del presupuesto</span><strong>{clp(solicitud.precio)}</strong></div>
+              <div className="a-admin-linea"><span>Comisión desarrollador · 10% configurable</span><strong>− {clp(Math.round(solicitud.precio * 0.1))}</strong></div>
+              <div className="a-admin-linea"><span>Reserva de impuestos / permisos</span><strong>No calculada</strong></div>
+              <div className="a-admin-linea"><span>Resto para dueño / técnico, antes de reserva</span><strong>{clp(solicitud.precio - Math.round(solicitud.precio * 0.1))}</strong></div>
+              <p className="a-bloque__pie">Estimación informativa basada en el 10% solicitado. No representa ni garantiza cómo Mercado Pago liquida o distribuye fondos; la reserva requiere configuración contable.</p>
+            </section> : null}
 
             {solicitud.estado === 'respondida' ? (
               <div className="a-decision">
@@ -510,6 +520,20 @@ function PerfilCliente({
   )
 }
 
+function PagosCliente({ recibos }: { recibos: ReturnType<typeof useApp>['recibos'] }) {
+  return <>
+    <AppBar sub="Historial de cobros" titulo="Mis pagos" />
+    <main className="a-main">
+      <p className="a-bloque__pie">Consulta y descarga tus comprobantes simplificados. No son boletas tributarias SII.</p>
+      {recibos.length ? <section className="a-bloque a-receipts">
+        {recibos.map((recibo) => <a className="a-receipt-link" key={recibo.id} href={`/api/receipts/${encodeURIComponent(recibo.id)}.pdf`}>
+          <span>{recibo.codigo} · {clp(recibo.monto)} · {new Date(recibo.fecha).toLocaleDateString('es-CL')}</span><b>Descargar PDF</b>
+        </a>)}
+      </section> : <Vacio titulo="Aún no tienes pagos" texto="Tus comprobantes aparecerán aquí después de confirmar un pago." icono={<span aria-hidden="true">$</span>} />}
+    </main>
+  </>
+}
+
 /* ---------------- Tienda ---------------- */
 
 function Tienda({
@@ -615,6 +639,11 @@ function Tienda({
               <span>Total</span>
               <strong>{clp(total)}</strong>
             </div>
+            <section className="a-payment-split" aria-label="Desglose referencial del pedido">
+              <div className="a-admin-linea"><span>Comisión desarrollador · 10% configurable</span><strong>{clp(Math.round(total * 0.1))}</strong></div>
+              <div className="a-admin-linea"><span>Resto estimado para dueño / técnico</span><strong>{clp(total - Math.round(total * 0.1))}</strong></div>
+              <p className="a-bloque__pie">Desglose informativo, no es una confirmación de la liquidación de Mercado Pago. Reserva de impuestos / permisos no calculada.</p>
+            </section>
             <button
               type="button"
               className="a-btn a-btn--naranja a-btn--gigante"
