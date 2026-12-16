@@ -30,7 +30,7 @@ import {
 
 type Tab = 'bandeja' | 'tienda' | 'tarifas' | 'informes' | 'usuarios' | 'videos' | 'pagos' | 'logs' | 'finanzas' | 'perfil'
 
-export function TechApp({ onRol, onSalir }: { onRol: () => void; onSalir: () => void }) {
+export function TechApp({ onSalir }: { onSalir: () => void }) {
   const { solicitudes, responder, tarifas, actualizarTarifas, informe, listarMediosAdmin, listarPagosAdmin, listarLogsAdmin, listarFinanzas, listarGananciasTecnico, user } = useApp()
   const esAdmin = user.role === 'admin'
   const [tab, setTab] = useState<Tab>('bandeja')
@@ -63,7 +63,7 @@ export function TechApp({ onRol, onSalir }: { onRol: () => void; onSalir: () => 
             onResponder={() => setGrabando(true)}
           />
         ) : (
-            <Bandeja solicitudes={solicitudes} onVer={setDetalle} onRol={onRol} onSalir={onSalir} onAjustes={() => setAjustesAbiertos(true)} />
+            <Bandeja solicitudes={solicitudes} onVer={setDetalle} onSalir={onSalir} onAjustes={() => setAjustesAbiertos(true)} />
         )
       ) : tab === 'tienda' ? (
         <TiendaTecnico onAjustes={() => setAjustesAbiertos(true)} />
@@ -152,8 +152,10 @@ function GananciasTecnico({ cargar, onAjustes }: { cargar: () => Promise<TechEar
     <main className="a-main">
       {datos ? <section className="a-bloque a-earnings">
         <div className="a-admin-linea"><span>Total cobrado</span><strong>{clp(datos.bruto)}</strong></div>
-        <div className="a-admin-linea"><span>Comisión</span><strong>− {clp(datos.comision)}</strong></div>
+        <div className="a-admin-linea"><span>Comisión desarrollador · 10% configurable</span><strong>− {clp(datos.comision)}</strong></div>
+        <div className="a-admin-linea"><span>Reserva impuestos / permisos</span><strong>{datos.reserva !== undefined ? `− ${clp(datos.reserva)}` : 'No informada'}</strong></div>
         <div className="a-earnings__neto"><span>Mi ganancia neta</span><strong>{clp(datos.neto)}</strong></div>
+        {datos.reserva === undefined ? <p className="a-bloque__pie">La reserva no viene informada por el backend; el neto mostrado corresponde al cálculo recibido.</p> : null}
       </section> : <Vacio titulo="Ganancias no disponibles" texto="No se pudo cargar el resumen." icono={<span aria-hidden="true">$</span>} />}
     </main>
   </>
@@ -178,13 +180,11 @@ function PerfilTecnico({ user, onVolver, onSalir }: { user: AppUser; onVolver: (
 function Bandeja({
   solicitudes,
   onVer,
-  onRol,
   onSalir,
   onAjustes,
 }: {
   solicitudes: Solicitud[]
   onVer: (id: string) => void
-  onRol: () => void
   onSalir: () => void
   onAjustes: () => void
 }) {
@@ -199,7 +199,6 @@ function Bandeja({
         avatar={avatar}
         accion={<div className="a-head-actions">
           <button type="button" className="a-rol-btn a-rol-btn--gear" onClick={onAjustes} aria-label="Abrir configuración" title="Configuración"><IcAjustes size={25} /></button>
-          <button type="button" className="a-rol-btn" onClick={onRol} aria-label="Ver la app como cliente">Cliente</button>
           <button type="button" className="a-rol-btn" onClick={onSalir}>Salir</button>
         </div>}
       />
@@ -755,6 +754,7 @@ function FinanzasAdmin({ cargar }: { cargar: (month: string) => Promise<AdminFin
           <h2 className="a-bloque__titulo"><span>$</span> Comisión del desarrollador</h2>
           <div className="a-admin-linea"><span>Porcentaje para nuevos pagos</span><strong>{data.porcentajeConfigurado}%</strong></div>
           <div className="a-admin-linea"><span>Total del mes</span><strong>{clp(data.comisionDesarrollador)}</strong></div>
+          {data.reserva !== undefined ? <div className="a-admin-linea"><span>Reserva impuestos / permisos</span><strong>{clp(data.reserva)}</strong></div> : null}
           <p className="a-bloque__pie">Cada orden conserva la tasa aplicada y el desglose calculado al aprobarse.</p>
         </section>
         <button className="a-btn a-btn--naranja a-btn--gigante" type="button" onClick={() => void descargarCsv()}>Descargar Reporte Mensual (CSV)</button>
@@ -762,9 +762,10 @@ function FinanzasAdmin({ cargar }: { cargar: (month: string) => Promise<AdminFin
           <h2 className="a-lista__titulo">Órdenes pagadas <span>{data.ordenes.length}</span></h2>
           {data.ordenes.map((order) => <article className="a-bloque" key={order.id}>
             <div className="a-sol__top"><b>{order.cliente || 'Cliente'} · {order.tipo === 'reparacion' ? 'Reparación' : 'Tienda'}</b><small>{new Date(order.fecha).toLocaleDateString('es-CL')}</small></div>
-            <div className="a-admin-linea"><span>Total</span><strong>{clp(order.monto)}</strong></div>
+            <div className="a-admin-linea"><span>Total bruto</span><strong>{clp(order.monto)}</strong></div>
             <div className="a-admin-linea"><span>Desarrollador · {(order.tasaBps / 100).toFixed(2)}%</span><strong>{clp(order.comision)}</strong></div>
-            <div className="a-admin-linea"><span>Saldo dueño</span><strong>{clp(order.saldoDueno)}</strong></div>
+            {'reserva' in order ? <div className="a-admin-linea"><span>Reserva impuestos / permisos</span><strong>{clp(Number(order.reserva) || 0)}</strong></div> : null}
+            <div className="a-admin-linea"><span>Saldo dueño / técnico</span><strong>{clp(order.saldoDueno)}</strong></div>
           </article>)}
         </section> : <Vacio titulo="Sin pagos aprobados" texto={`No hay órdenes pagadas en ${month}.`} />}
       </> : null}
