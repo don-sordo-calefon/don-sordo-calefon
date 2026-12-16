@@ -24,8 +24,8 @@ export type Checkout = { url: string; preferenceId: string }
 export type AdminMedia = { id: string; tipo: string; duracion: number; creadoEn: number; venceEn: number; descargadoEn: number | null; solicitudId: string; cliente: string }
 export type AdminPayment = { id: string; comprobanteId: string; tipo: string; solicitudId: string; monto: number; estado: string; referencia: string; creadoEn: number; pagadoEn: number | null; cliente: string }
 export type AdminLog = { id: string; area: string; responsable: string; mensaje: string; fecha: number }
-export type AdminFinance = { month: string; porcentajeConfigurado: number; cantidad: number; montoTotal: number; comisionDesarrollador: number; saldoDueno: number; ordenes: Array<{ id: string; cliente: string; tipo: string; solicitudId: string; monto: number; tasaBps: number; comision: number; saldoDueno: number; fecha: number; pagoId: string }> }
-export type TechEarnings = { cantidad: number; bruto: number; comision: number; neto: number }
+export type AdminFinance = { month: string; porcentajeConfigurado: number; cantidad: number; montoTotal: number; comisionDesarrollador: number; saldoDueno: number; reserva?: number; ordenes: Array<{ id: string; cliente: string; tipo: string; solicitudId: string; monto: number; tasaBps: number; comision: number; saldoDueno: number; reserva?: number; fecha: number; pagoId: string }> }
+export type TechEarnings = { cantidad: number; bruto: number; comision: number; reserva?: number; neto: number }
 export type Recibo = { id: string; codigo: string; monto: number; tipo: string; solicitudId: string; fecha: number }
 type Contexto = {
   user: AppUser
