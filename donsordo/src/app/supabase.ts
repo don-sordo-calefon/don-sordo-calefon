@@ -8,10 +8,6 @@ export function getSupabase() {
   const url = 'https://fvzhvebitkevvybbfiom.supabase.co'
   const anonKey = 'sb_publishable_4beHG5ggVUuj0CLAYTCKGg_1TaJXbum'
 
-  if (!url || !anonKey) {
-    throw new Error('Falta configurar VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY')
-  }
-
   client = createClient(url, anonKey, {
     auth: {
       autoRefreshToken: true,
