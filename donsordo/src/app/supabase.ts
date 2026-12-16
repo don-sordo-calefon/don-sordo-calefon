@@ -22,20 +22,13 @@ export function getSupabase() {
 
 export async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}) {
   const supabase = getSupabase()
-  const { data: { session }, error } = await supabase.auth.getSession()
-
-  if (error || !session?.access_token) {
-    const { data: refreshed } = await supabase.auth.refreshSession()
-    if (!refreshed.session?.access_token) {
-      throw new Error('Inicia sesión para continuar')
-    }
-    const headers = new Headers(init.headers)
-    headers.set('authorization', `Bearer ${refreshed.session.access_token}`)
-    return fetch(input, { ...init, credentials: 'omit', headers })
-  }
+  const { data: { session } } = await supabase.auth.getSession()
 
   const headers = new Headers(init.headers)
-  headers.set('authorization', `Bearer ${session.access_token}`)
+
+  if (session?.access_token) {
+    headers.set('authorization', `Bearer ${session.access_token}`)
+  }
 
   return fetch(input, { ...init, credentials: 'omit', headers })
 }
