@@ -6,7 +6,7 @@ export function getSupabase() {
   if (client) return client
 
   const url = 'https://fvzhvebitkevvybbfiom.supabase.co'
-  const anonKey = 'sb_publishable_4beHG5ggVUuj0CLAYTCKGg_1TaJXbum'
+  const anonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2emh2ZWJpdGtldnZ5YmJmaW9tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NTExMDYsImV4cCI6MjExMjUyNzEwNn0.cmJL4d84qH7_21km_aorLJMJ3hd21GgbP3xaCYIVGHA'
 
   client = createClient(url, anonKey, {
     auth: {
