@@ -1,5 +1,5 @@
 import mysql, { type Pool } from 'mysql2/promise'
-import { parseCommissionPercent } from './finance-rules'
+import { parseCommissionPercent } from './finance-rules.js'
 
 let pool: Pool | null = null
 let migration: Promise<void> | null = null
