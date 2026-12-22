@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
-    "build": "tsc -b && vite build",
+    "build": "tsc -p tsconfig.server.json && vite build",
     "start": "tsx server/index.ts",
     "test:rules": "tsx scripts/test-video-rules.ts && tsx scripts/test-store-rules.ts && tsx scripts/test-mercadopago-rules.ts && tsx scripts/test-finance-rules.ts",
     "preview": "vite preview --host 0.0.0.0 --port 3000"
