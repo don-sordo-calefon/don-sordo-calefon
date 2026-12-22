@@ -1,7 +1,9 @@
 {
   "version": 2,
+  "typescript": false,
+  "buildCommand": "pnpm run build",
   "functions": {
-    "api/index.ts": {
+    "api/[...path].ts": {
       "includeFiles": "server/**"
     }
   },
