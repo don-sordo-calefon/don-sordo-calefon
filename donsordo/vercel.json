@@ -1,7 +1,6 @@
 {
   "version": 2,
-  "typescript": false,
-  "buildCommand": "pnpm run build",
+  "buildCommand": "vite build",
   "functions": {
     "api/[...path].ts": {
       "includeFiles": "server/**"
