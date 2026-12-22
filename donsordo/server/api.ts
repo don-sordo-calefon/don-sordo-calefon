@@ -351,4 +351,481 @@ export function createApi() {
     const rutSinSeparadores = rut.replace(/[.\s-]/g, '')
     const rutLimpio = `${rutSinSeparadores.slice(0, -1)}-${rutSinSeparadores.slice(-1)}`
     const { error } = await supabaseForUser(req.supabaseToken!).from('profiles').update({ name: nombres, rut: rutLimpio, address: domicilio, bathrooms: banos, hot_water_taps: llaves, updated_at: new Date().toISOString() }).eq('id', req.user!.openId)
-    if (err
+    if (error) throw error
+    return res.json({ rut: rutLimpio, nombres, domicilio, banos, llavesAguaCaliente: llaves })
+  })
+
+  app.get('/api/data', requireUser, async (req: AuthedRequest, res) => {
+    await ensureSchema()
+    const isStaff = req.user!.role === 'tecnico'
+    const [requestRows] = await db().execute<any[]>(
+      isStaff
+        ? 'SELECT r.*,m.expires_at video_expires_at,tm.expires_at response_expires_at FROM service_requests r LEFT JOIN media m ON m.id=r.client_video_id LEFT JOIN media tm ON tm.id=r.technician_video_id ORDER BY r.created_at DESC LIMIT 300'
+        : 'SELECT r.*,m.expires_at video_expires_at,tm.expires_at response_expires_at FROM service_requests r LEFT JOIN media m ON m.id=r.client_video_id LEFT JOIN media tm ON tm.id=r.technician_video_id WHERE r.client_id = ? ORDER BY r.created_at DESC LIMIT 100',
+      isStaff ? [] : [req.user!.openId],
+    )
+    const [productRows] = await db().query<any[]>('SELECT id,name,brand,price,stock,photo_url,created_at FROM products WHERE active=true ORDER BY created_at ASC')
+    const [receiptRows] = req.user!.role === 'cliente' ? await db().execute<any[]>(`SELECT id,buy_order,mp_preference_id,mp_payment_id,mp_status,mp_receipt_url,amount,kind,request_id,status,created_at,paid_at
+      FROM payment_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 50`, [req.user!.openId]) : [[], []]
+    const pricing = await getPricing()
+    return res.json({
+      user: req.user,
+      perfil: req.user!.role === 'cliente' ? await getProfile(req.user!.openId, req.supabaseToken!) : null,
+      solicitudes: requestRows.map(mapRequest),
+      productos: productRows.map((p) => ({ id: p.id, nombre: p.name, marca: p.brand, precio: Number(p.price), stock: Number(p.stock), foto: p.photo_url, creadoEn: Number(p.created_at) })),
+      recibos: receiptRows.map((r: any) => ({ id: r.id, codigo: r.mp_payment_id || r.mp_preference_id || r.buy_order, monto: Number(r.amount), tipo: r.kind, solicitudId: r.request_id || '', fecha: Number(r.paid_at || r.created_at), estado: r.status, estadoProveedor: r.mp_status || '', urlComprobante: r.mp_receipt_url || '' })),
+      tarifas: pricing,
+    })
+  })
+
+  app.get('/api/requests', requireUser, async (req: AuthedRequest, res) => {
+    const staff = req.user!.role === 'tecnico'
+    const [rows] = await db().execute<any[]>(staff ? 'SELECT r.*,m.expires_at video_expires_at,tm.expires_at response_expires_at FROM service_requests r LEFT JOIN media m ON m.id=r.client_video_id LEFT JOIN media tm ON tm.id=r.technician_video_id ORDER BY r.created_at DESC LIMIT 300' : 'SELECT r.*,m.expires_at video_expires_at,tm.expires_at response_expires_at FROM service_requests r LEFT JOIN media m ON m.id=r.client_video_id LEFT JOIN media tm ON tm.id=r.technician_video_id WHERE r.client_id=? ORDER BY r.created_at DESC LIMIT 100', staff ? [] : [req.user!.openId])
+    return res.json(rows.map(mapRequest))
+  })
+  app.post('/api/requests', requireUser, async (req: AuthedRequest, res) => {
+    await ensureSchema()
+    const mediaId = String(req.body?.mediaId || '')
+    const [mediaRows] = await db().execute<any[]>('SELECT id,duration_seconds,uploaded_at,expires_at FROM media WHERE id=? AND owner_id=? AND purpose=?', [mediaId, req.user!.openId, 'client-video'])
+    if (!mediaRows.length || !mediaRows[0].uploaded_at || Number(mediaRows[0].duration_seconds) < 60) return res.status(400).json({ error: 'El video debe estar cargado y durar al menos 1 minuto' })
+    if (Number(mediaRows[0].expires_at || 0) <= now()) return res.status(410).json({ error: 'El video expiró; graba uno nuevo' })
+    const profile = await getProfile(req.user!.openId, req.supabaseToken!)
+    if (!profile || !profile.rut || !profile.domicilio || profile.banos === '' || profile.llavesAguaCaliente === '') return res.status(409).json({ error: 'Completa tu perfil antes de enviar una solicitud' })
+    const requestId = id()
+    await db().execute(
+      'INSERT INTO service_requests (id,client_id,client_name,status,client_video_id,client_rut,client_address,bathrooms,hot_water_taps,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [requestId, req.user!.openId, profile.nombres, 'enviada', mediaId, profile.rut, profile.domicilio, profile.banos, profile.llavesAguaCaliente, now()],
+    )
+    return res.status(201).json({ id: requestId })
+  })
+  app.patch('/api/requests/:id/decision', requireUser, async (req: AuthedRequest, res) => {
+    const decision = String(req.body?.estado || '')
+    if (!['aceptada', 'rechazada'].includes(decision)) return res.status(400).json({ error: 'Decisión no válida' })
+    const [result] = await db().execute<any>('UPDATE service_requests SET status=? WHERE id=? AND client_id=? AND status=?', [decision, req.params.id, req.user!.openId, 'respondida'])
+    if (!result.affectedRows) return res.status(404).json({ error: 'Cotización no disponible' })
+    return res.json({ ok: true })
+  })
+  app.post('/api/requests/:id/quote', requireUser, staffOnly, async (req: AuthedRequest, res) => {
+    const responseId = String(req.body?.mediaId || '')
+    const repairPrice = Math.floor(Number(req.body?.repairPrice))
+    if (!Number.isSafeInteger(repairPrice) || repairPrice < 0 || repairPrice > 5_000_000) return res.status(400).json({ error: 'Valor de reparación no válido' })
+    const [mediaRows] = await db().execute<any[]>('SELECT id,uploaded_at,expires_at FROM media WHERE id=? AND owner_id=? AND purpose=?', [responseId, req.user!.openId, 'tech-video'])
+    if (!mediaRows.length || !mediaRows[0].uploaded_at || Number(mediaRows[0].expires_at || 0) <= now()) return res.status(400).json({ error: 'El video de respuesta no está listo o venció' })
+    const pricing = await getPricing()
+    const total = pricing.domicilio + repairPrice
+    if (!total) return res.status(400).json({ error: 'Configura las tarifas antes de cotizar' })
+    const [result] = await db().execute<any>(
+      'UPDATE service_requests SET status=?,technician_video_id=?,visit_fee=?,repair_price=?,total_price=?,responded_at=? WHERE id=? AND status IN (?,?)',
+      ['respondida', responseId, pricing.domicilio, repairPrice, total, now(), req.params.id, 'enviada', 'rechazada'],
+    )
+    if (!result.affectedRows) return res.status(404).json({ error: 'Solicitud no disponible' })
+    return res.json({ ok: true })
+  })
+
+  app.post('/api/media/ticket', requireUser, async (req: AuthedRequest, res) => {
+    const purpose = String(req.body?.purpose || '')
+    const mime = String(req.body?.mime || '').toLowerCase()
+    const bytes = Math.floor(Number(req.body?.bytes))
+    const seconds = Math.floor(Number(req.body?.duration || 0))
+    const isVideo = ['client-video', 'tech-video'].includes(purpose)
+    const adminPurpose = purpose === 'product-image'
+    if ((!isVideo && !adminPurpose) || (purpose === 'tech-video' && req.user!.role !== 'tecnico') || (adminPurpose && req.user!.role !== 'tecnico') || (purpose === 'client-video' && req.user!.role !== 'cliente')) return res.status(403).json({ error: 'Tipo de archivo no permitido' })
+    if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > (adminPurpose ? 8 : 28) * 1024 * 1024) return res.status(413).json({ error: 'Archivo supera el límite permitido' })
+    if (isVideo && (!mime.startsWith('video/') || seconds < (purpose === 'client-video' ? 60 : 1))) return res.status(400).json({ error: purpose === 'client-video' ? 'El video de falla debe durar al menos 1 minuto' : 'Video no válido' })
+    if (adminPurpose && !['image/jpeg', 'image/png', 'image/webp'].includes(mime)) return res.status(400).json({ error: 'La foto debe ser JPG, PNG o WebP' })
+    const fileId = id()
+    const ext = mime === 'video/mp4' ? 'mp4' : mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : mime === 'image/jpeg' ? 'jpg' : 'webm'
+    const bucket = adminPurpose ? productBucket() : videoBucket()
+    const key = `${bucket}/${req.user!.openId}/${fileId}.${ext}`
+    const putUrl = await presign(key, 'put')
+    const createdAt = now()
+    await db().execute('INSERT INTO media (id,owner_id,purpose,object_key,mime,bytes,duration_seconds,created_at,uploaded_at,expires_at) VALUES (?,?,?,?,?,?,?,?,NULL,NULL)', [fileId, req.user!.openId, purpose, key, mime, bytes, seconds, createdAt])
+    const photoUrl = adminPurpose ? supabaseForAdmin().storage.from(bucket).getPublicUrl(key.slice(bucket.length + 1)).data.publicUrl : undefined
+    return res.status(201).json({ mediaId: fileId, putUrl, contentType: mime, photoUrl })
+  })
+  app.post('/api/media/:id/complete', requireUser, async (req: AuthedRequest, res) => {
+    const [rows] = await db().execute<any[]>('SELECT id,purpose,object_key,bytes,duration_seconds,uploaded_at,expires_at FROM media WHERE id=? AND owner_id=? LIMIT 1', [req.params.id, req.user!.openId])
+    if (!rows.length || !['client-video', 'tech-video'].includes(String(rows[0].purpose))) return res.status(404).json({ error: 'Carga de video no encontrada' })
+    const minimum = rows[0].purpose === 'client-video' ? MIN_CLIENT_VIDEO_SECONDS : 1
+    if (rows[0].uploaded_at) {
+      if (Number(rows[0].expires_at || 0) <= now()) return res.status(410).json({ error: 'El plazo de carga y uso terminó; crea un video nuevo' })
+      if (Number(rows[0].duration_seconds) < minimum) return res.status(400).json({ error: rows[0].purpose === 'client-video' ? 'El video de falla debe durar al menos 1 minuto' : 'El video no tiene duración válida' })
+      return res.json({ ok: true, uploadedAt: Number(rows[0].uploaded_at), expiresAt: Number(rows[0].expires_at), durationSeconds: Number(rows[0].duration_seconds) })
+    }
+    let duration: number
+    try { duration = await storedVideoDuration(String(rows[0].object_key), Number(rows[0].bytes)) }
+    catch (error) { return res.status(422).json({ error: error instanceof Error && error.message.includes('contiene audio') ? error.message : 'No se pudo verificar el video cargado. Revisa el formato e inténtalo de nuevo.' }) }
+    const candidateUploadedAt = now()
+    const candidateExpiresAt = expiresAtFrom(candidateUploadedAt)
+    const [updated] = await db().execute<any>('UPDATE media SET duration_seconds=?,created_at=?,uploaded_at=?,expires_at=? WHERE id=? AND owner_id=? AND uploaded_at IS NULL', [Math.floor(duration), candidateUploadedAt, candidateUploadedAt, candidateExpiresAt, req.params.id, req.user!.openId])
+    let uploadedAt = candidateUploadedAt
+    let expiresAt = candidateExpiresAt
+    let recordedDuration = Math.floor(duration)
+    if (!updated.affectedRows) {
+      const [current] = await db().execute<any[]>('SELECT duration_seconds,uploaded_at,expires_at FROM media WHERE id=? AND owner_id=? LIMIT 1', [req.params.id, req.user!.openId])
+      if (!current.length || !current[0].uploaded_at) return res.status(409).json({ error: 'No se pudo confirmar la carga; inténtalo de nuevo' })
+      uploadedAt = Number(current[0].uploaded_at)
+      expiresAt = Number(current[0].expires_at)
+      recordedDuration = Number(current[0].duration_seconds)
+    }
+    if (recordedDuration < minimum) return res.status(400).json({ error: rows[0].purpose === 'client-video' ? 'El video de falla debe durar al menos 1 minuto' : 'El video no tiene duración válida' })
+    if (expiresAt <= now()) return res.status(410).json({ error: 'El plazo de carga y uso terminó; crea un video nuevo' })
+    return res.json({ ok: true, uploadedAt, expiresAt, durationSeconds: recordedDuration })
+  })
+  app.get('/api/media/:id/url', requireUser, async (req: AuthedRequest, res) => {
+    const [rows] = await db().execute<any[]>(
+      `SELECT m.object_key,m.expires_at FROM media m JOIN service_requests r
+       ON r.client_video_id=m.id OR r.technician_video_id=m.id
+       WHERE m.id=? AND (r.client_id=? OR ?='tecnico') LIMIT 1`,
+      [req.params.id, req.user!.openId, req.user!.role],
+    )
+    if (!rows.length) return res.status(404).json({ error: 'Video no disponible' })
+    if (Number(rows[0].expires_at || 0) <= now()) return res.status(410).json({ error: 'Este video venció; utiliza la copia descargada antes de la fecha límite.' })
+    const untilExpiry = Math.max(1, Math.floor((Number(rows[0].expires_at) - now()) / 1000))
+    const url = await presign(String(rows[0].object_key), 'get', Math.min(300, untilExpiry))
+    res.setHeader('Cache-Control', 'no-store')
+    return res.json({ url })
+  })
+
+  app.get('/api/media/:id/download', requireUser, async (req: AuthedRequest, res) => {
+    const [rows] = await db().execute<any[]>(
+      `SELECT m.object_key,m.expires_at,m.mime FROM media m JOIN service_requests r
+       ON r.client_video_id=m.id OR r.technician_video_id=m.id
+       WHERE m.id=? AND (r.client_id=? OR ?='tecnico') LIMIT 1`,
+      [req.params.id, req.user!.openId, req.user!.role],
+    )
+    if (!rows.length) return res.status(404).json({ error: 'Video no disponible' })
+    if (Number(rows[0].expires_at || 0) <= now()) return res.status(410).json({ error: 'El plazo de descarga terminó' })
+    const untilExpiry = Math.max(1, Math.floor((Number(rows[0].expires_at) - now()) / 1000))
+    const url = await presign(String(rows[0].object_key), 'get', Math.min(300, untilExpiry))
+    const upstream = await fetch(url)
+    if (!upstream.ok || !upstream.body) return res.status(502).json({ error: 'No se pudo recuperar el video privado' })
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Content-Type', String(rows[0].mime))
+    res.setHeader('Content-Disposition', `attachment; filename="donsordo-${req.params.id}.${String(rows[0].mime).includes('webm') ? 'webm' : 'mp4'}"`)
+    const source = Readable.fromWeb(upstream.body as any)
+    source.on('error', () => res.destroy())
+    res.once('finish', () => {
+      void db().execute('UPDATE media SET downloaded_at=COALESCE(downloaded_at,?) WHERE id=?', [now(), req.params.id]).catch(() => {})
+    })
+    source.pipe(res)
+    return undefined
+  })
+
+  app.get('/api/admin/media', requireUser, adminOnly, async (_req, res) => {
+    const [rows] = await db().query<any[]>(`SELECT m.id,m.purpose,m.duration_seconds,m.created_at,m.expires_at,m.downloaded_at,
+      r.id request_id,r.client_name FROM media m LEFT JOIN service_requests r
+      ON r.client_video_id=m.id OR r.technician_video_id=m.id
+      WHERE m.purpose IN ('client-video','tech-video') AND m.uploaded_at IS NOT NULL ORDER BY m.created_at DESC LIMIT 500`)
+    return res.json(rows.map((m) => ({ id: m.id, tipo: m.purpose, duracion: Number(m.duration_seconds), creadoEn: Number(m.created_at), venceEn: Number(m.expires_at || 0), descargadoEn: m.downloaded_at ? Number(m.downloaded_at) : null, solicitudId: m.request_id || '', cliente: m.client_name || '' })))
+  })
+
+  app.get('/api/admin/pricing', requireUser, adminOnly, async (_req, res) => res.json(await getPricing()))
+  app.put('/api/admin/pricing', requireUser, adminOnly, async (req, res) => {
+    const domicilio = Math.floor(Number(req.body?.domicilio))
+    const reparacion = Math.floor(Number(req.body?.reparacion))
+    if (![domicilio, reparacion].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 5_000_000)) return res.status(400).json({ error: 'Los valores deben estar entre $0 y $5.000.000' })
+    const conn = await db().getConnection()
+    try {
+      await conn.beginTransaction()
+      await conn.execute('INSERT INTO settings (setting_key,setting_value,updated_at) VALUES (?,?,?) ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=EXCLUDED.updated_at', ['domicilio', domicilio, now()])
+      await conn.execute('INSERT INTO settings (setting_key,setting_value,updated_at) VALUES (?,?,?) ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=EXCLUDED.updated_at', ['reparacion_base', reparacion, now()])
+      await conn.commit()
+    } catch (error) { await conn.rollback(); throw error } finally { conn.release() }
+    return res.json({ domicilio, reparacion })
+  })
+  app.get('/api/admin/reports', requireUser, adminOnly, async (_req, res) => {
+    const [rows] = await db().query<any[]>(`SELECT COUNT(*) total,
+      COUNT(*) FILTER (WHERE status='enviada') nuevas, COUNT(*) FILTER (WHERE status='respondida') cotizadas,
+      COUNT(*) FILTER (WHERE status='aceptada') aceptadas, COUNT(*) FILTER (WHERE status='pagada') pagadas,
+      COUNT(*) FILTER (WHERE status='rechazada') rechazadas, SUM(CASE WHEN status='pagada' THEN total_price ELSE 0 END) ingresos
+      FROM service_requests`)
+    const [orders] = await db().query<any[]>(`SELECT COUNT(*) total, COUNT(*) FILTER (WHERE status='authorized') autorizados,
+      COUNT(*) FILTER (WHERE status='pending') pendientes, COUNT(*) FILTER (WHERE status='failed') fallidos,
+      SUM(CASE WHEN status='authorized' THEN amount ELSE 0 END) ingresos
+      FROM payment_orders`)
+    const [recent] = await db().query<any[]>(`SELECT id,client_name,status,total_price,created_at FROM service_requests ORDER BY created_at DESC LIMIT 12`)
+    const r = rows[0] || {}
+    const p = orders[0] || {}
+    return res.json({ solicitudes: { total: Number(r.total || 0), nuevas: Number(r.nuevas || 0), cotizadas: Number(r.cotizadas || 0), aceptadas: Number(r.aceptadas || 0), pagadas: Number(r.pagadas || 0), rechazadas: Number(r.rechazadas || 0), ingresos: Number(r.ingresos || 0) }, pagos: { total: Number(p.total || 0), autorizados: Number(p.autorizados || 0), pendientes: Number(p.pendientes || 0), fallidos: Number(p.fallidos || 0), ingresos: Number(p.ingresos || 0) }, recientes: recent.map((x) => ({ id: x.id, cliente: x.client_name, estado: x.status, total: Number(x.total_price), fecha: Number(x.created_at) })) })
+  })
+
+  app.get('/api/admin/logs', requireUser, adminOnly, async (_req, res) => {
+    const [rows] = await db().query<any[]>('SELECT id,area,responsibility,message,created_at FROM app_error_logs ORDER BY created_at DESC LIMIT 200')
+    return res.json(rows.map((row) => ({ id: row.id, area: row.area, responsable: row.responsibility, mensaje: row.message, fecha: Number(row.created_at) })))
+  })
+
+  app.get('/api/admin/team', requireUser, adminOnly, async (_req, res) => {
+    await ensureSchema()
+    const [rows] = await db().query<any[]>(`SELECT a.email,a.role,a.created_at,u.name,
+      CASE WHEN u.open_id IS NULL THEN 0 ELSE 1 END AS registrado
+      FROM team_access a LEFT JOIN users u ON LOWER(u.email)=a.email
+      ORDER BY CASE WHEN a.role='admin' THEN 0 ELSE 1 END,a.email`)
+    const privileged = protectedEmails()
+    return res.json(rows.map((row) => ({ email: row.email, nombre: row.name || '', role: 'tecnico', registrado: Boolean(row.registrado), principal: privileged.has(String(row.email).toLowerCase()), creadoEn: Number(row.created_at) })))
+  })
+  app.put('/api/admin/team', requireUser, adminOnly, async (req: AuthedRequest, res) => {
+    await ensureSchema()
+    const email = String(req.body?.email || '').trim().toLowerCase()
+    const role = String(req.body?.role || '')
+    const at = email.indexOf('@')
+    if (email.length > 320 || email.includes(' ') || at < 1 || at !== email.lastIndexOf('@') || !email.slice(at + 1).includes('.') || role !== 'tecnico') return res.status(400).json({ error: 'Sólo se pueden autorizar cuentas con rol técnico' })
+    if (protectedEmails().has(email)) return res.status(409).json({ error: 'El dueño y el desarrollador se autorizan mediante configuración, no desde el equipo' })
+    const conn = await db().getConnection()
+    try {
+      await conn.beginTransaction()
+      await conn.execute('SELECT setting_key FROM settings WHERE setting_key=? FOR UPDATE', ['reparacion_base'])
+      await conn.execute<any[]>('SELECT role FROM team_access WHERE email=? FOR UPDATE', [email])
+      const stamp = now()
+      await conn.execute(`INSERT INTO team_access (email,role,created_by,created_at,updated_at) VALUES (?,?,?,?,?)
+        ON CONFLICT (email) DO UPDATE SET role=EXCLUDED.role,updated_at=EXCLUDED.updated_at`, [email, role, req.user!.openId, stamp, stamp])
+      await conn.execute('UPDATE users SET role=?,updated_at=? WHERE LOWER(email)=?', [role, stamp, email])
+      await conn.commit()
+      return res.json({ ok: true })
+    } catch (error) { await conn.rollback(); throw error } finally { conn.release() }
+  })
+  app.delete('/api/admin/team', requireUser, adminOnly, async (req: AuthedRequest, res) => {
+    await ensureSchema()
+    const email = String(req.body?.email || '').trim().toLowerCase()
+    if (!email) return res.status(400).json({ error: 'Correo no válido' })
+    if (protectedEmails().has(email)) return res.status(409).json({ error: 'El dueño y el desarrollador no se pueden retirar del acceso administrativo' })
+    const conn = await db().getConnection()
+    try {
+      await conn.beginTransaction()
+      await conn.execute('SELECT setting_key FROM settings WHERE setting_key=? FOR UPDATE', ['reparacion_base'])
+      const [members] = await conn.execute<any[]>('SELECT role FROM team_access WHERE email=? FOR UPDATE', [email])
+      if (!members.length) { await conn.rollback(); return res.status(404).json({ error: 'Miembro no encontrado' }) }
+      if (members[0].role === 'admin') {
+        const [admins] = await conn.query<any[]>('SELECT email FROM team_access WHERE role=? FOR UPDATE', ['admin'])
+        if (admins.length <= 1) { await conn.rollback(); return res.status(409).json({ error: 'No se puede eliminar al último administrador' }) }
+      }
+      await conn.execute('DELETE FROM team_access WHERE email=?', [email])
+      await conn.execute('UPDATE users SET role=?,updated_at=? WHERE LOWER(email)=?', ['cliente', now(), email])
+      await conn.commit()
+      return res.json({ ok: true })
+    } catch (error) { await conn.rollback(); throw error } finally { conn.release() }
+  })
+
+  app.get('/api/products', requireUser, async (_req, res) => {
+    const [rows] = await db().query<any[]>('SELECT id,name,brand,price,stock,photo_url,created_at FROM products WHERE active=true ORDER BY created_at ASC')
+    return res.json(rows.map((p) => ({ id: p.id, nombre: p.name, marca: p.brand, precio: Number(p.price), stock: Number(p.stock), foto: p.photo_url, creadoEn: Number(p.created_at) })))
+  })
+  app.post('/api/products', requireUser, staffOnly, async (req: AuthedRequest, res) => {
+    const name = String(req.body?.nombre || '').trim().slice(0, 191)
+    const brand = String(req.body?.marca || '').trim().slice(0, 191)
+    const price = Math.floor(Number(req.body?.precio))
+    const stock = Math.floor(Number(req.body?.stock))
+    const mediaId = String(req.body?.mediaId || '')
+    if (name.length < 2 || brand.length < 2 || !Number.isSafeInteger(price) || price <= 0 || price > 5_000_000 || !Number.isSafeInteger(stock) || stock < 0 || stock > 100_000) return res.status(400).json({ error: 'Marca, nombre, precio o stock no válido' })
+    const [mediaRows] = await db().execute<any[]>('SELECT object_key FROM media WHERE id=? AND owner_id=? AND purpose=?', [mediaId, req.user!.openId, 'product-image'])
+    if (!mediaRows.length) return res.status(400).json({ error: 'Sube una foto antes de publicar' })
+    const productId = id()
+    const { bucket, path } = splitStorageKey(String(mediaRows[0].object_key))
+    const photo = supabaseForAdmin().storage.from(bucket).getPublicUrl(path).data.publicUrl
+    await db().execute('INSERT INTO products (id,name,brand,price,stock,photo_url,created_at,active) VALUES (?,?,?,?,?,?,?,true)', [productId, name, brand, price, stock, photo, now()])
+    return res.status(201).json({ id: productId })
+  })
+  app.patch('/api/products/:id', requireUser, staffOnly, async (req, res) => {
+    const name = String(req.body?.nombre || '').trim().slice(0, 191)
+    const brand = String(req.body?.marca || '').trim().slice(0, 191)
+    const price = Math.floor(Number(req.body?.precio))
+    const stock = Math.floor(Number(req.body?.stock))
+    if (name.length < 2 || brand.length < 2 || !Number.isSafeInteger(price) || price <= 0 || price > 5_000_000 || !Number.isSafeInteger(stock) || stock < 0 || stock > 100_000) return res.status(400).json({ error: 'Marca, nombre, precio o stock no válido' })
+    const [result] = await db().execute<any>('UPDATE products SET name=?,brand=?,price=?,stock=? WHERE id=? AND active=true', [name, brand, price, stock, req.params.id])
+    if (!result.affectedRows) return res.status(404).json({ error: 'Repuesto no encontrado' })
+    return res.json({ ok: true })
+  })
+  app.delete('/api/products/:id', requireUser, staffOnly, async (req, res) => {
+    const [result] = await db().execute<any>('UPDATE products SET active=false WHERE id=?', [req.params.id])
+    return result.affectedRows ? res.status(204).end() : res.status(404).json({ error: 'Producto no encontrado' })
+  })
+
+  app.get('/api/receipts', requireUser, async (req: AuthedRequest, res) => {
+    const [rows] = await db().execute<any[]>(`SELECT id,buy_order,mp_preference_id,mp_payment_id,mp_status,mp_receipt_url,amount,kind,request_id,status,created_at,paid_at
+      FROM payment_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 50`, [req.user!.openId])
+    return res.json(rows.map((row) => ({ id: row.id, codigo: row.mp_payment_id || row.mp_preference_id || row.buy_order, monto: Number(row.amount), tipo: row.kind, solicitudId: row.request_id || '', fecha: Number(row.paid_at || row.created_at), estado: row.status, estadoProveedor: row.mp_status || '', urlComprobante: row.mp_receipt_url || '' })))
+  })
+
+  app.get('/api/payments', requireUser, async (req: AuthedRequest, res) => {
+    const [rows] = await db().execute<any[]>('SELECT id,kind,request_id,amount,status,mp_status,mp_payment_id,mp_receipt_url,created_at,paid_at FROM payment_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 50', [req.user!.openId])
+    return res.json(rows.map((p) => ({ id: p.id, tipo: p.kind, solicitudId: p.request_id, monto: Number(p.amount), estado: p.status, estadoProveedor: p.mp_status || '', pagoMercadoPago: p.mp_payment_id || '', urlComprobante: p.mp_receipt_url || '', creadoEn: Number(p.created_at), pagadoEn: p.paid_at ? Number(p.paid_at) : null })))
+  })
+  app.get('/api/payments/:id/status', requireUser, async (req: AuthedRequest, res) => {
+    const [rows] = await db().execute<any[]>('SELECT id,status,mp_status,mp_payment_id,mp_receipt_url,amount,paid_at FROM payment_orders WHERE id=? AND user_id=? LIMIT 1', [req.params.id, req.user!.openId])
+    if (!rows.length) return res.status(404).json({ error: 'Pago no encontrado' })
+    const p = rows[0]
+    return res.json({ id: p.id, estado: p.status, estadoProveedor: p.mp_status || '', pagoMercadoPago: p.mp_payment_id || '', urlComprobante: p.mp_receipt_url || '', monto: Number(p.amount), pagadoEn: p.paid_at ? Number(p.paid_at) : null })
+  })
+  app.get('/api/admin/payments', requireUser, adminOnly, async (_req, res) => {
+    const [rows] = await db().query<any[]>(`SELECT p.id,p.kind,p.request_id,p.amount,p.status,p.buy_order,p.mp_status,p.mp_payment_id,p.mp_receipt_url,p.created_at,p.paid_at,
+      u.name client_name,u.email FROM payment_orders p LEFT JOIN users u ON u.open_id=p.user_id
+      ORDER BY p.created_at DESC LIMIT 500`)
+    return res.json(rows.map((p) => ({ id: p.id, tipo: p.kind, solicitudId: p.request_id || '', monto: Number(p.amount), estado: p.status, estadoProveedor: p.mp_status || '', pagoMercadoPago: p.mp_payment_id || '', urlComprobante: p.mp_receipt_url || '', referencia: p.mp_payment_id || p.mp_preference_id || p.buy_order, creadoEn: Number(p.created_at), pagadoEn: p.paid_at ? Number(p.paid_at) : null, cliente: p.client_name || p.email || '' })))
+  })
+  app.get('/api/admin/finances', requireUser, adminOnly, async (req, res) => {
+    await ensureSchema()
+    const range = monthRange(req.query.month)
+    const [rows] = await db().execute<any[]>(`SELECT p.id,p.kind,p.request_id,p.amount,p.commission_rate_bps,p.developer_commission,p.reserve_rate_bps,p.reserve_amount,p.technician_net,p.owner_net,p.mp_payment_id,p.paid_at,
+      u.name client_name,u.email
+      FROM payment_orders p LEFT JOIN users u ON u.open_id=p.user_id
+      WHERE p.status='authorized' AND p.paid_at>=? AND p.paid_at<? ORDER BY p.paid_at ASC`, [range.start, range.end])
+    const orders = rows.map((row) => ({
+      id: String(row.id), cliente: String(row.client_name || row.email || ''), tipo: String(row.kind), solicitudId: String(row.request_id || ''),
+      monto: Number(row.amount), tasaBps: Number(row.commission_rate_bps || 0), comision: Number(row.developer_commission || 0),
+      reservaTasaBps: Number(row.reserve_rate_bps || 0), reserva: Number(row.reserve_amount || 0), reservaImpuestosPermisos: Number(row.reserve_amount || 0),
+      netoTecnico: Number(row.technician_net ?? row.owner_net ?? Number(row.amount) - Number(row.developer_commission || 0) - Number(row.reserve_amount || 0)), fecha: Number(row.paid_at || 0), pagoId: String(row.mp_payment_id || ''),
+    }))
+    const reserva = orders.reduce((total, order) => total + order.reserva, 0)
+    return res.json({ month: range.month, porcentajeConfigurado: parseCommissionPercent(process.env.COMISION_PORCENTAJE).ratePercent, reservaPorcentajeConfigurado: parseReservePercent(process.env.RESERVA_PORCENTAJE).ratePercent, cantidad: orders.length, montoTotal: orders.reduce((total, order) => total + order.monto, 0), comisionDesarrollador: orders.reduce((total, order) => total + order.comision, 0), reserva, reservaImpuestosPermisos: reserva, netoTecnicos: orders.reduce((total, order) => total + order.netoTecnico, 0), ordenes: orders })
+  })
+  app.get('/api/admin/finances.csv', requireUser, adminOnly, async (req, res) => {
+    await ensureSchema()
+    const range = monthRange(req.query.month)
+    const [rows] = await db().execute<any[]>(`SELECT p.id,p.kind,p.request_id,p.amount,p.commission_rate_bps,p.developer_commission,p.reserve_rate_bps,p.reserve_amount,p.technician_net,p.owner_net,p.mp_payment_id,p.paid_at,
+      u.name client_name,u.email
+      FROM payment_orders p LEFT JOIN users u ON u.open_id=p.user_id
+      WHERE p.status='authorized' AND p.paid_at>=? AND p.paid_at<? ORDER BY p.paid_at ASC`, [range.start, range.end])
+    const header = ['pedido', 'fecha_pago', 'cliente', 'tipo', 'solicitud', 'pago_mercadopago', 'monto_total_clp', 'comision_porcentaje', 'comision_desarrollador_clp', 'reserva_porcentaje', 'reserva_impuestos_permisos_clp', 'neto_tecnico_clp']
+    const technicianNet = (row: any) => Number(row.technician_net ?? row.owner_net ?? Number(row.amount) - Number(row.developer_commission || 0) - Number(row.reserve_amount || 0))
+    const reserveAmount = (row: any) => Number(row.reserve_amount || 0)
+    const lines = rows.map((row) => [row.id, new Date(Number(row.paid_at || 0)).toISOString(), row.client_name || row.email || '', row.kind, row.request_id || '', row.mp_payment_id || '', Number(row.amount), (Number(row.commission_rate_bps || 0) / 100).toFixed(2), Number(row.developer_commission || 0), (Number(row.reserve_rate_bps || 0) / 100).toFixed(2), reserveAmount(row), technicianNet(row)].map(csvField).join(','))
+    const totalAmount = rows.reduce((total, row) => total + Number(row.amount), 0)
+    const totalCommission = rows.reduce((total, row) => total + Number(row.developer_commission || 0), 0)
+    const totalReserve = rows.reduce((total, row) => total + reserveAmount(row), 0)
+    const totalTechnicianNet = rows.reduce((total, row) => total + technicianNet(row), 0)
+    lines.push(['TOTAL_MES', '', '', '', '', '', totalAmount, '', totalCommission, '', totalReserve, totalTechnicianNet].map(csvField).join(','))
+    const csv = `\uFEFF${header.map(csvField).join(',')}\r\n${lines.join('\r\n')}\r\n`
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+    res.setHeader('Content-Disposition', `attachment; filename="donsordo-finanzas-${range.month}.csv"`)
+    res.setHeader('Cache-Control', 'no-store')
+    return res.send(csv)
+  })
+  app.get('/api/tech/earnings', requireUser, staffOnly, async (_req, res) => {
+    await ensureSchema()
+    const rateBps = parseCommissionPercent(process.env.COMISION_PORCENTAJE).commissionRateBps
+    const [rows] = await db().execute<any[]>(`SELECT COUNT(*) cantidad,COALESCE(SUM(amount),0) bruto,
+      COALESCE(SUM(COALESCE(developer_commission,FLOOR(amount * ? / 10000))),0) comision,
+      COALESCE(SUM(COALESCE(reserve_amount,0)),0) reserva,
+      COALESCE(SUM(COALESCE(technician_net,owner_net,amount-COALESCE(developer_commission,FLOOR(amount * ? / 10000))-COALESCE(reserve_amount,0))),0) neto
+      FROM payment_orders WHERE status='authorized'`, [rateBps, rateBps])
+    const item = rows[0] || {}
+    return res.json({ cantidad: Number(item.cantidad || 0), bruto: Number(item.bruto || 0), comision: Number(item.comision || 0), reserva: Number(item.reserva || 0), reservaImpuestosPermisos: Number(item.reserva || 0), neto: Number(item.neto || 0) })
+  })
+  app.post('/api/payments/checkout', requireUser, async (req: AuthedRequest, res) => {
+    const origin = safeOrigin(req.body?.origin, req)
+    const type = String(req.body?.tipo || '')
+    if (!origin || !['reparacion', 'tienda'].includes(type)) return res.status(400).json({ error: 'Checkout no válido' })
+    const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN || ''
+    if (!accessToken || !process.env.MERCADOPAGO_WEBHOOK_SECRET) return res.status(503).json({ error: 'Configuración pendiente: falta el Access Token de Mercado Pago o el secreto del Webhook.' })
+    if (/^TEST-/i.test(accessToken)) return res.status(503).json({ error: 'Checkout deshabilitado: configure el Access Token de producción de Mercado Pago' })
+    await ensureSchema()
+    const orderId = id()
+    let amount = 0
+    let requestId: string | null = null
+    let itemsJson: string | null = null
+    let buyOrder = ''
+    let sessionId = ''
+    let checkoutLines: Array<{ title: string; quantity: number; unit_price: number; currency_id: string }> = []
+    if (type === 'reparacion') {
+      requestId = String(req.body?.solicitudId || '')
+      const conn = await db().getConnection()
+      try {
+        await conn.beginTransaction()
+        const [rows] = await conn.execute<any[]>('SELECT total_price,status FROM service_requests WHERE id=? AND client_id=? FOR UPDATE', [requestId, req.user!.openId])
+        if (!rows.length || rows[0].status !== 'aceptada') { await conn.rollback(); return res.status(409).json({ error: 'La reparación no está lista para pago' }) }
+        const [existingOrders] = await conn.execute<any[]>(`SELECT id,status,created_at FROM payment_orders
+          WHERE request_id=? AND kind='reparacion' AND status IN ('pending','authorized','review_required') ORDER BY created_at DESC FOR UPDATE`, [requestId])
+        if (existingOrders.some((order) => ['authorized', 'review_required'].includes(order.status))) { await conn.rollback(); return res.status(409).json({ error: 'Esta reparación ya tiene un pago confirmado o en revisión' }) }
+        const pending = existingOrders.filter((order) => order.status === 'pending')
+        if (pending.some((order) => now() - Number(order.created_at) < 15 * 60 * 1000)) { await conn.rollback(); return res.status(409).json({ error: 'Ya existe un pago en curso para esta reparación' }) }
+        if (pending.length) await conn.execute(`UPDATE payment_orders SET status='failed' WHERE request_id=? AND kind='reparacion' AND status='pending'`, [requestId])
+        amount = Number(rows[0].total_price)
+        if (!Number.isSafeInteger(amount) || amount < 50 || amount > 50_000_000) { await conn.rollback(); return res.status(400).json({ error: 'Monto CLP no válido' }) }
+        checkoutLines = [{ title: 'Servicio técnico de calefón', quantity: 1, unit_price: amount, currency_id: 'CLP' }]
+        buyOrder = `DSC${Date.now().toString(36)}${randomBytes(4).toString('hex')}`.slice(0, 26)
+        sessionId = randomBytes(16).toString('hex')
+        await conn.execute('INSERT INTO payment_orders (id,user_id,request_id,kind,buy_order,session_id,return_origin,items_json,amount,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [orderId, req.user!.openId, requestId, type, buyOrder, sessionId, origin, null, amount, 'pending', now()])
+        await conn.commit()
+      } catch (error) { await conn.rollback(); throw error } finally { conn.release() }
+    } else {
+      const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 30) : []
+      const ids = [...new Set(items.map((it: any) => String(it.id || '')).filter(Boolean))]
+      if (!ids.length) return res.status(400).json({ error: 'Carrito vacío' })
+      const conn = await db().getConnection()
+      try {
+        await conn.beginTransaction()
+        const cutoff = now() - 15 * 60 * 1000
+        const [stale] = await conn.execute<any[]>(`SELECT id,items_json FROM payment_orders WHERE kind='tienda' AND status='pending' AND stock_reserved=true AND created_at<? FOR UPDATE`, [cutoff])
+        for (const order of stale) {
+          await restoreReservedStock(conn, order.items_json)
+          await conn.execute("UPDATE payment_orders SET status='failed',stock_reserved=false WHERE id=?", [order.id])
+        }
+        const [productRows] = await conn.query<any[]>(`SELECT id,name,price,stock FROM products WHERE active=true AND id IN (${ids.map(() => '?').join(',')}) FOR UPDATE`, ids)
+        let normalized: ReturnType<typeof normalizeStoreOrder>
+        try { normalized = normalizeStoreOrder(items.map((it: any) => ({ id: String(it.id || ''), cantidad: Number(it.cantidad) })), productRows) }
+        catch (error) {
+          await conn.rollback()
+          const message = error instanceof Error ? error.message : 'Pedido no válido'
+          return res.status(message.includes('Stock insuficiente') ? 409 : 400).json({ error: message })
+        }
+        for (const [productId, quantity] of normalized.quantities) {
+          await conn.execute('UPDATE products SET stock=stock-? WHERE id=? AND stock>=?', [quantity, productId, quantity])
+        }
+        amount = normalized.amount
+        itemsJson = JSON.stringify(normalized.lines)
+        checkoutLines = normalized.lines.map((line) => ({ title: line.nombre, quantity: line.cantidad, unit_price: line.precio, currency_id: 'CLP' }))
+        buyOrder = `DSC${Date.now().toString(36)}${randomBytes(4).toString('hex')}`.slice(0, 26)
+        sessionId = randomBytes(16).toString('hex')
+        await conn.execute('INSERT INTO payment_orders (id,user_id,request_id,kind,buy_order,session_id,return_origin,items_json,amount,status,stock_reserved,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,true,?)', [orderId, req.user!.openId, null, type, buyOrder, sessionId, origin, itemsJson, amount, 'pending', now()])
+        await conn.commit()
+      } catch (error) { await conn.rollback(); throw error } finally { conn.release() }
+    }
+    try {
+      const returnUrl = `${origin}/api/mercadopago/return?order_id=${encodeURIComponent(orderId)}`
+      const preferenceBody = {
+        items: checkoutLines,
+        ...(req.user!.email ? { payer: { email: req.user!.email } } : {}),
+        external_reference: orderId,
+        back_urls: { success: returnUrl, pending: returnUrl, failure: returnUrl },
+        auto_return: 'approved',
+        notification_url: `${origin}/api/mercadopago/webhook`,
+        expires: true,
+        expiration_date_to: new Date(now() + 15 * 60 * 1000).toISOString(),
+        payment_methods: { excluded_payment_types: [{ id: 'ticket' }] },
+      }
+      const preference = await mercadoPagoRequest<{ id?: string; init_point?: string }>('/checkout/preferences', accessToken, {
+        method: 'POST',
+        headers: { 'X-Idempotency-Key': orderId },
+        body: JSON.stringify(preferenceBody),
+      })
+      const checkoutUrl = trustedMercadoPagoLink(preference.init_point)
+      if (!preference.id || !checkoutUrl) throw new Error('Mercado Pago no devolvió una preferencia válida')
+      await db().execute('UPDATE payment_orders SET mp_preference_id=?,mp_status=? WHERE id=?', [preference.id, 'preference_created', orderId])
+      return res.json({ url: checkoutUrl, preferenceId: preference.id })
+    } catch (error) {
+      const conn = await db().getConnection()
+      try {
+        await conn.beginTransaction()
+        const [orders] = await conn.execute<any[]>('SELECT * FROM payment_orders WHERE id=? FOR UPDATE', [orderId])
+        if (orders[0]?.stock_reserved) await restoreReservedStock(conn, orders[0].items_json)
+        await conn.execute("UPDATE payment_orders SET status='failed',stock_reserved=false WHERE id=? AND status='pending'", [orderId])
+        await conn.commit()
+      } catch (rollbackError) { await conn.rollback(); throw rollbackError } finally { conn.release() }
+      const message = error instanceof Error ? error.message : 'unknown error'
+      console.error('Mercado Pago preference creation failed:', message)
+      await logAppError('/api/payments/checkout', 'Dueño · cobros y conciliación', message)
+      return res.status(502).json({ error: 'Mercado Pago no pudo iniciar el pago' })
+    }
+  })
+
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'Ruta API no encontrada' }))
+  app.use(async (error: unknown, req: Request, res: Response, _next: NextFunction) => {
+    const message = error instanceof Error ? error.message : 'unknown error'
+    const financial = req.path.startsWith('/api/payments') || req.path.startsWith('/api/mercadopago')
+    const responsibility = financial ? 'Dueño · cobros y conciliación' : 'Desarrollador · plataforma y accesos'
+    console.error('API request failed:', req.path, message)
+    await logAppError(req.path, responsibility, message)
+    return res.status(500).json({ error: 'No se pudo completar la operación' })
+  })
+  return app
+}
