@@ -1,34 +1,33 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-let client: SupabaseClient | null = null
+const SUPABASE_URL = 'https://fvzhvebitkevvybbfiom.supabase.co'
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2emh2ZWJpdGtldnZ5YmJmaW9tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NTExMDYsImV4cCI6MjExMjUyNzEwNn0.cmJL4d84qH7_21km_aorLJMJ3hd21GgbP3xaCYIVGHA'
 
-export function getSupabase() {
-  if (client) return client
-
-  const url = 'https://fvzhvebitkevvybbfiom.supabase.co'
-  const anonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2emh2ZWJpdGtldnZ5YmJmaW9tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NTExMDYsImV4cCI6MjExMjUyNzEwNn0.cmJL4d84qH7_21km_aorLJMJ3hd21GgbP3xaCYIVGHA'
-
-  client = createClient(url, anonKey, {
+export function supabaseForUser(accessToken: string): SupabaseClient {
+  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: {
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-      persistSession: true,
-      flowType: 'implicit',
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
+    },
+    global: {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
     },
   })
-
-  return client
 }
 
-export async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}) {
-  const supabase = getSupabase()
-  const { data: { session } } = await supabase.auth.getSession()
-
-  const headers = new Headers(init.headers)
-
-  if (session?.access_token) {
-    headers.set('authorization', `Bearer ${session.access_token}`)
+export function supabaseForAdmin(): SupabaseClient {
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  if (!serviceRoleKey) {
+    throw new Error('SUPABASE_SERVICE_ROLE_KEY debe configurarse en el servidor para administrar los perfiles')
   }
-
-  return fetch(input, { ...init, credentials: 'omit', headers })
+  return createClient(SUPABASE_URL, serviceRoleKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
+    },
+  })
 }
