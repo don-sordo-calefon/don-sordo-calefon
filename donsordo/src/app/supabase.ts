@@ -1,38 +1,34 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { finishGlobalLoading, startGlobalLoading } from './global-loading'
 
 let client: SupabaseClient | null = null
 
 export function getSupabase() {
   if (client) return client
-  const url = import.meta.env.VITE_SUPABASE_URL?.trim()
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
-  if (!url || !anonKey) throw new Error('Falta configurar VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY')
+
+  const url = 'https://fvzhvebitkevvybbfiom.supabase.co'
+  const anonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2emh2ZWJpdGtldnZ5YmJmaW9tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NTExMDYsImV4cCI6MjExMjUyNzEwNn0.cmJL4d84qH7_21km_aorLJMJ3hd21GgbP3xaCYIVGHA'
+
   client = createClient(url, anonKey, {
     auth: {
       autoRefreshToken: true,
       detectSessionInUrl: true,
       persistSession: true,
-      flowType: 'implicit',
+      flowType: 'pkce',
     },
   })
+
   return client
 }
 
-export async function authenticatedFetch(
-  input: RequestInfo | URL,
-  init: RequestInit = {},
-  options: { silent?: boolean; message?: string } = {},
-) {
-  const loadingId = options.silent ? null : startGlobalLoading(options.message || 'Cargando...')
-  try {
-    const supabase = getSupabase()
-    const { data, error } = await supabase.auth.getSession()
-    if (error || !data.session?.access_token) throw new Error('Inicia sesión para continuar')
-    const headers = new Headers(init.headers)
-    headers.set('authorization', `Bearer ${data.session.access_token}`)
-    return await fetch(input, { ...init, credentials: 'omit', headers })
-  } finally {
-    if (loadingId !== null) finishGlobalLoading(loadingId)
+export async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}) {
+  const supabase = getSupabase()
+  const { data: { session } } = await supabase.auth.getSession()
+
+  const headers = new Headers(init.headers)
+
+  if (session?.access_token) {
+    headers.set('authorization', `Bearer ${session.access_token}`)
   }
+
+  return fetch(input, { ...init, credentials: 'omit', headers })
 }
