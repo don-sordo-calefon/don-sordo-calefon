@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useApp } from '../AppProvider'
 import type { ClientProfile } from '../AppProvider'
 import { DescargaVideo, Reproductor, VencimientoVideo } from '../media'
+import { finishGlobalLoading, startGlobalLoading } from '../global-loading'
 import { clp, hace, type Solicitud } from '../types'
 import avatar from '../../assets/don-sordo-logo-original.png'
 import { AppBar, BottomNav, ChipEstado, Grabador, Hoja, useAviso, Vacio, Volver } from '../ui'
@@ -21,7 +22,14 @@ type Tab = 'inicio' | 'solicitudes' | 'tienda' | 'pagos'
 
 export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () => void }) {
   const { solicitudes, productos, recibos, crearSolicitud, decidir, user, checkoutReparacion, checkoutTienda, perfil, guardarPerfil, cargando, consultarPago, recargar } = useApp()
-  const [tab, setTab] = useState<Tab>('inicio')
+  const [tab, setTabState] = useState<Tab>('inicio')
+  const setTab = (next: Tab) => {
+    if (next !== tab) {
+      const loadingId = startGlobalLoading('Cargando...')
+      setTabState(next)
+      window.setTimeout(() => finishGlobalLoading(loadingId), 250)
+    } else setTabState(next)
+  }
   const [detalle, setDetalle] = useState<string | null>(null)
   const [grabando, setGrabando] = useState(false)
   const [editarPerfil, setEditarPerfil] = useState(false)
@@ -74,8 +82,8 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
   }
 
   const enviar = async (blob: Blob, mime: string, seg: number) => {
-    setGrabando(false)
     const s = await crearSolicitud(blob, mime, seg)
+    setGrabando(false)
     aviso.mostrar('Video enviado a Don Sordo')
     abrirDetalle(s.id)
   }

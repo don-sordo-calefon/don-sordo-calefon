@@ -403,3 +403,12 @@
 @media (prefers-reduced-motion: reduce) {
   .a-landing-character { animation: none; }
 }
+
+
+.a-auth > .a-auth__loading {
+  width: min(48vw, 180px);
+  height: min(48vw, 180px);
+  max-height: none;
+  object-fit: contain;
+  filter: none;
+}

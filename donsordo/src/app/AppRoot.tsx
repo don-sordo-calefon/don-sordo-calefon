@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import App from '../App'
 import { AppProvider, type AppUser } from './AppProvider'
 import { authenticatedFetch, getSupabase } from './supabase'
+import { finishGlobalLoading, startGlobalLoading } from './global-loading'
 import { ClientApp } from './client/ClientApp'
 import { TechApp } from './tech/TechApp'
 import logo from '../assets/don-sordo-logo-original.png'
@@ -34,7 +35,11 @@ export function AppRoot() {
   )
 
   useEffect(() => {
-    const onPop = () => setRuta(leerRuta())
+    const onPop = () => {
+      const loadingId = startGlobalLoading('Cargando...')
+      setRuta(leerRuta())
+      window.setTimeout(() => finishGlobalLoading(loadingId), 300)
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -63,30 +68,34 @@ export function AppRoot() {
 
   const ir = (destino: string) => {
     if (destino === ruta) return
+    const loadingId = startGlobalLoading('Cargando...')
     window.history.pushState({}, '', destino)
     setRuta(destino)
     window.scrollTo(0, 0)
+    window.setTimeout(() => finishGlobalLoading(loadingId), 300)
   }
 
   useEffect(() => {
     if (ruta === '/caso') { setCargandoSesion(false); return }
     let vivo = true
     let supabase
+    const inicializacionId = startGlobalLoading('Cargando...')
     try { supabase = getSupabase() }
     catch (error) {
       setErrorSesion(error instanceof Error ? error.message : 'Supabase no está configurado')
       setCargandoSesion(false)
+      finishGlobalLoading(inicializacionId)
       return
     }
     const cargarUsuario = async (session: Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session']) => {
       if (!vivo) return
+      const loadingId = startGlobalLoading('Cargando...')
       setCargandoSesion(true)
-      if (!session) {
-        setUsuario(null)
-        setCargandoSesion(false)
-        return
-      }
       try {
+        if (!session) {
+          setUsuario(null)
+          return
+        }
         const sessionEmail = (session.user.email || '').trim().toLowerCase()
         const isOwner = sessionEmail === 'donsordocalefon@gmail.com'
         const isDeveloper = sessionEmail === 'andreheredia.oficial@gmail.com'
@@ -114,7 +123,10 @@ export function AppRoot() {
           setUsuario(null)
           setErrorSesion(error instanceof Error ? error.message : 'No se pudo validar la sesión Supabase')
         }
-      } finally { if (vivo) setCargandoSesion(false) }
+      } finally {
+        if (vivo) setCargandoSesion(false)
+        finishGlobalLoading(loadingId)
+      }
     }
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       queueMicrotask(() => { void cargarUsuario(session) })
@@ -128,25 +140,31 @@ export function AppRoot() {
         setErrorSesion(error instanceof Error ? error.message : 'No se pudo abrir la sesión Supabase')
         setCargandoSesion(false)
       }
-    })
-    return () => { vivo = false; subscription.unsubscribe() }
+    }).finally(() => finishGlobalLoading(inicializacionId))
+    return () => { vivo = false; subscription.unsubscribe(); finishGlobalLoading(inicializacionId) }
   }, [ruta])
 
   useEffect(() => {
     if (cargandoSesion || !usuario || !usuario.roleSelected || !['/', '/cliente', '/tecnico'].includes(ruta)) return
     const destino = usuario.role === 'cliente' ? '/cliente' : '/tecnico'
     if (ruta === destino) return
+    const loadingId = startGlobalLoading('Cargando...')
     window.history.replaceState({}, '', destino)
     setRuta(destino)
+    window.setTimeout(() => finishGlobalLoading(loadingId), 300)
   }, [cargandoSesion, usuario, ruta])
 
   const salir = async () => {
-    await getSupabase().auth.signOut().catch(() => {})
-    setUsuario(null)
-    ir('/')
+    const loadingId = startGlobalLoading('Cargando...')
+    try {
+      await getSupabase().auth.signOut().catch(() => {})
+      setUsuario(null)
+      ir('/')
+    } finally { finishGlobalLoading(loadingId) }
   }
 
   const elegirRol = async (role: 'cliente' | 'tecnico') => {
+    const loadingId = startGlobalLoading('Cargando...')
     try {
       const { error } = await getSupabase().rpc('choose_my_profile_role', { selected_role: role })
       if (error) throw error
@@ -157,6 +175,7 @@ export function AppRoot() {
       setUsuario(result.user)
       setErrorSesion('')
     } catch (error) { setErrorSesion(error instanceof Error ? error.message : 'No se pudo guardar el rol') }
+    finally { finishGlobalLoading(loadingId) }
   }
 
   const instalarPwa = async () => {
@@ -186,7 +205,7 @@ export function AppRoot() {
 }
 
 function EstadoAcceso({ texto }: { texto: string }) {
-  return <main className="a-auth"><span className="a-spinner" aria-hidden="true" /><p>{texto}</p></main>
+  return <main className="a-auth"><img className="a-auth__loading" src="/loading.gif" alt="" aria-hidden="true" /><p>{texto}</p></main>
 }
 
 function Landing({ entrar, entrando, error, mostrarInstalar, instalar }: { entrar: () => void; entrando: boolean; error: string; mostrarInstalar: boolean; instalar: () => Promise<void> }) {
@@ -228,6 +247,7 @@ function Registro({ role, volver, error }: { role: 'cliente' | 'tecnico'; volver
 
   const enviarEmail = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    const loadingId = startGlobalLoading('Cargando...')
     setOcupado(true); setMensaje(''); setErrorLocal('')
     try {
       const supabase = getSupabase()
@@ -243,10 +263,11 @@ function Registro({ role, volver, error }: { role: 'cliente' | 'tecnico'; volver
         if (authError) throw authError
       }
     } catch (error) { setErrorLocal(error instanceof Error ? error.message : 'No se pudo completar el acceso') }
-    finally { setOcupado(false) }
+    finally { setOcupado(false); finishGlobalLoading(loadingId) }
   }
 
   const ingresarGoogle = async () => {
+    const loadingId = startGlobalLoading('Cargando...')
     setOcupado(true); setMensaje(''); setErrorLocal('')
     try {
       localStorage.setItem('dsc_role_pending', rol)
@@ -258,7 +279,7 @@ function Registro({ role, volver, error }: { role: 'cliente' | 'tecnico'; volver
       localStorage.removeItem('dsc_role_pending')
       setErrorLocal(error instanceof Error ? error.message : 'No se pudo iniciar con Google')
       setOcupado(false)
-    }
+    } finally { finishGlobalLoading(loadingId) }
   }
 
   return (

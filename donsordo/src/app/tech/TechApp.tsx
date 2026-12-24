@@ -5,6 +5,7 @@ import { DescargaVideo, Reproductor, VencimientoVideo } from '../media'
 import { clp, hace, type Solicitud } from '../types'
 import avatar from '../../assets/don-sordo-logo-original.png'
 import { authenticatedFetch } from '../supabase'
+import { finishGlobalLoading, startGlobalLoading } from '../global-loading'
 import {
   AppBar,
   BottomNav,
@@ -33,7 +34,14 @@ type Tab = 'bandeja' | 'tienda' | 'tarifas' | 'informes' | 'usuarios' | 'videos'
 export function TechApp({ onSalir }: { onSalir: () => void }) {
   const { solicitudes, responder, tarifas, actualizarTarifas, informe, listarMediosAdmin, listarPagosAdmin, listarLogsAdmin, listarFinanzas, listarGananciasTecnico, user } = useApp()
   const esAdmin = user.role === 'admin'
-  const [tab, setTab] = useState<Tab>('bandeja')
+  const [tab, setTabState] = useState<Tab>('bandeja')
+  const setTab = (next: Tab) => {
+    if (next !== tab) {
+      const loadingId = startGlobalLoading('Cargando...')
+      setTabState(next)
+      window.setTimeout(() => finishGlobalLoading(loadingId), 250)
+    } else setTabState(next)
+  }
   const [detalle, setDetalle] = useState<string | null>(null)
   const [grabando, setGrabando] = useState(false)
   const [respuesta, setRespuesta] = useState<{ blob: Blob; mime: string; seg: number } | null>(null)
@@ -345,8 +353,19 @@ function Cotizador({
   domicilio: number
   onPrecio: (n: number) => void
   onCancelar: () => void
-  onEnviar: () => void
+  onEnviar: () => void | Promise<void>
 }) {
+  const [enviando, setEnviando] = useState(false)
+  const [errorEnvio, setErrorEnvio] = useState('')
+  const enviar = async () => {
+    if (enviando) return
+    setEnviando(true)
+    setErrorEnvio('')
+    try { await onEnviar() }
+    catch (error) { setErrorEnvio(error instanceof Error ? error.message : 'No se pudo enviar. Toca “Intentar de nuevo”.') }
+    finally { setEnviando(false) }
+  }
+
   return (
     <div className="a-cotizador" role="dialog" aria-modal="true" aria-label="Poner el precio">
       <header className="a-cotizador__cab">
@@ -360,8 +379,9 @@ function Cotizador({
       <h2 className="a-cotizador__titulo">Valor de reparación</h2>
       <TecladoPrecio valor={precio} onCambiar={onPrecio} />
       <p className="a-cotizador__total">Domicilio {clp(domicilio)} · Total {clp(domicilio + precio)}</p>
-      <button type="button" className="a-btn a-btn--naranja a-btn--gigante" disabled={precio <= 0} onClick={onEnviar}>
-        Enviar cotización
+      {errorEnvio ? <p className="a-auth__error" role="alert">{errorEnvio}</p> : null}
+      <button type="button" className="a-btn a-btn--naranja a-btn--gigante" disabled={precio <= 0 || enviando} onClick={() => void enviar()}>
+        {enviando ? 'Subiendo...' : errorEnvio ? 'Intentar de nuevo' : 'Enviar cotización'}
       </button>
     </div>
   )
@@ -378,6 +398,8 @@ function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
   const [stock, setStock] = useState(0)
   const [productoEditado, setProductoEditado] = useState<(typeof productos)[number] | null>(null)
   const [foto, setFoto] = useState('')
+  const [publicando, setPublicando] = useState(false)
+  const [errorPublicar, setErrorPublicar] = useState('')
   const inputRef = useRef<HTMLInputElement | null>(null)
   const aviso = useAviso()
 
@@ -390,15 +412,21 @@ function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
   }
 
   const publicar = async () => {
-    if (!listo) return
-    await agregarProducto({ nombre: nombre.trim(), marca: marca.trim(), precio, stock, foto })
-    setNombre('')
-    setMarca('')
-    setPrecio(0)
-    setStock(0)
-    setFoto('')
-    setAbierto(false)
-    aviso.mostrar('Repuesto publicado en la tienda')
+    if (!listo || publicando) return
+    setPublicando(true)
+    setErrorPublicar('')
+    try {
+      await agregarProducto({ nombre: nombre.trim(), marca: marca.trim(), precio, stock, foto })
+      setNombre('')
+      setMarca('')
+      setPrecio(0)
+      setStock(0)
+      setFoto('')
+      setAbierto(false)
+      aviso.mostrar('Repuesto publicado en la tienda')
+    } catch (error) {
+      setErrorPublicar(error instanceof Error ? `${error.message} Puedes tocar “Intentar de nuevo”.` : 'No se pudo publicar. Toca “Intentar de nuevo”.')
+    } finally { setPublicando(false) }
   }
 
   return (
@@ -473,8 +501,9 @@ function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
           <label className="a-form__campo"><span>Stock inicial</span><input type="number" min="0" max="100000" step="1" value={stock} onChange={(e) => setStock(Math.max(0, Math.floor(Number(e.target.value))))} /></label>
         </div>
         <TecladoPrecio valor={precio} onCambiar={setPrecio} />
-        <button type="button" className="a-btn a-btn--naranja a-btn--gigante" disabled={!listo} onClick={publicar}>
-          Publicar en la tienda
+        {errorPublicar ? <p className="a-auth__error" role="alert">{errorPublicar}</p> : null}
+        <button type="button" className="a-btn a-btn--naranja a-btn--gigante" disabled={!listo || publicando} onClick={() => void publicar()}>
+          {publicando ? 'Subiendo...' : errorPublicar ? 'Intentar de nuevo' : 'Publicar en la tienda'}
         </button>
       </Hoja>
       <Hoja abierta={Boolean(productoEditado)} onCerrar={() => setProductoEditado(null)} titulo="Editar repuesto">

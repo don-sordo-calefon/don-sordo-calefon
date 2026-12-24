@@ -7,6 +7,12 @@ export function expiresAtFrom(uploadedAt: number) {
   return uploadedAt + VIDEO_TTL_MS
 }
 
+export function fallbackDeclaredVideoDuration(error: unknown, declaredDuration: number) {
+  const code = error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code) : ''
+  const duration = Math.floor(declaredDuration)
+  return code === 'ENOENT' && Number.isFinite(declaredDuration) && duration > 0 ? duration : null
+}
+
 export async function inspectSilentVideo(filePath: string) {
   const output = await new Promise<string>((resolve, reject) => {
     execFile('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type', '-of', 'json', filePath], { timeout: 20_000, maxBuffer: 1024 * 1024 }, (error, stdout) => {

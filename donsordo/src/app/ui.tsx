@@ -151,13 +151,24 @@ export function Grabador({
   titulo: string
   duracionMinima?: number
   onCerrar: () => void
-  onUsar: (blob: Blob, mime: string, seg: number) => void
+  onUsar: (blob: Blob, mime: string, seg: number) => void | Promise<void>
 }) {
   const g = useGrabadora()
   const arrancado = useRef(false)
   const [url, setUrl] = useState<string | null>(null)
   const [archivoError, setArchivoError] = useState('')
+  const [errorEnvio, setErrorEnvio] = useState('')
+  const [enviando, setEnviando] = useState(false)
   const archivoRef = useRef<HTMLInputElement | null>(null)
+
+  const usarVideo = async () => {
+    if (!g.blob || enviando) return
+    setEnviando(true)
+    setErrorEnvio('')
+    try { await onUsar(g.blob, g.mime, Math.floor(g.seg)) }
+    catch (error) { setErrorEnvio(error instanceof Error ? error.message : 'No se pudo subir el video. Toca “Intentar de nuevo”.') }
+    finally { setEnviando(false) }
+  }
 
   useEffect(() => {
     if (arrancado.current) return
@@ -239,12 +250,12 @@ export function Grabador({
             <button
               type="button"
               className="a-btn a-btn--naranja a-btn--gigante"
-              onClick={() => g.blob && onUsar(g.blob, g.mime, Math.floor(g.seg))}
-              disabled={g.seg < duracionMinima}
+              onClick={() => void usarVideo()}
+              disabled={g.seg < duracionMinima || enviando}
             >
-              Usar este video
+              {enviando ? 'Subiendo...' : errorEnvio ? 'Intentar de nuevo' : 'Usar este video'}
             </button>
-            {archivoError || g.seg < duracionMinima ? <p className="a-auth__error" role="alert">{archivoError || `El video debe durar al menos ${mmss(duracionMinima)}.`}</p> : null}
+            {errorEnvio || archivoError || g.seg < duracionMinima ? <p className="a-auth__error" role="alert">{errorEnvio || archivoError || `El video debe durar al menos ${mmss(duracionMinima)}.`}</p> : null}
             <button type="button" className="a-btn a-btn--fantasma" onClick={g.reiniciar}>
               Grabar de nuevo
             </button>

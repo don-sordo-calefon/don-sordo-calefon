@@ -9,6 +9,7 @@ import {
 } from 'react'
 import type { Estado, Producto, Solicitud } from './types'
 import { authenticatedFetch } from './supabase'
+import { finishGlobalLoading, startGlobalLoading, updateGlobalLoading } from './global-loading'
 
 export type AppUser = { openId: string; email: string; name: string; role: 'cliente' | 'tecnico' | 'admin'; roleSelected: boolean }
 export type ClientProfile = { rut: string; nombres: string; domicilio: string; banos: number | ''; llavesAguaCaliente: number | '' }
@@ -35,7 +36,7 @@ type Contexto = {
   tarifas: Tarifas
   perfil: ClientProfile | null
   cargando: boolean
-  recargar: () => Promise<void>
+  recargar: (silencioso?: boolean) => Promise<void>
   crearSolicitud: (blob: Blob, mime: string, duracion: number) => Promise<Solicitud>
   responder: (id: string, blob: Blob, mime: string, duracion: number, precioReparacion: number) => Promise<void>
   decidir: (id: string, estado: Extract<Estado, 'aceptada' | 'rechazada'>) => Promise<void>
@@ -60,11 +61,11 @@ type Contexto = {
 
 const Ctx = createContext<Contexto | null>(null)
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
+async function api<T>(path: string, init?: RequestInit, silencioso = false): Promise<T> {
   const response = await authenticatedFetch(path, {
     ...init,
     headers: { ...(init?.body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...init?.headers },
-  })
+  }, { silent: silencioso })
   if (!response.ok) {
     const message = await response.json().catch(() => ({})) as { error?: string }
     throw new Error(message.error || 'No se pudo completar la operación')
@@ -73,16 +74,42 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
+function putWithProgress(url: string, contentType: string, blob: Blob, onProgress: (percentage: number) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.open('PUT', url)
+    request.setRequestHeader('content-type', contentType)
+    request.timeout = 180_000
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress((event.loaded / event.total) * 100)
+    }
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) resolve()
+      else reject(new Error(`No se pudo guardar el archivo (HTTP ${request.status}). Inténtalo otra vez.`))
+    }
+    request.onerror = () => reject(new Error('Se perdió la conexión durante la subida. Revisa internet y toca “Intentar de nuevo”.'))
+    request.ontimeout = () => reject(new Error('La subida tardó demasiado. Revisa internet y toca “Intentar de nuevo”.'))
+    request.onabort = () => reject(new Error('La subida se canceló. Puedes intentarlo de nuevo.'))
+    request.send(blob)
+  })
+}
+
 async function upload(blob: Blob, purpose: 'client-video' | 'tech-video' | 'product-image', duration: number) {
   if (blob.size > (purpose === 'product-image' ? 8 : 28) * 1024 * 1024) throw new Error('El archivo supera el máximo permitido')
   const mime = blob.type || (purpose === 'product-image' ? 'image/jpeg' : 'video/webm')
-  const ticket = await api<{ mediaId: string; putUrl: string; contentType: string }>('/api/media/ticket', {
-    method: 'POST', body: JSON.stringify({ purpose, mime, bytes: blob.size, duration }),
-  })
-  const response = await fetch(ticket.putUrl, { method: 'PUT', headers: { 'content-type': ticket.contentType }, body: blob })
-  if (!response.ok) throw new Error('No se pudo guardar el video. Revisa tu conexión e inténtalo de nuevo.')
-  if (purpose !== 'product-image') await api(`/api/media/${encodeURIComponent(ticket.mediaId)}/complete`, { method: 'POST' })
-  return ticket.mediaId
+  const loadingId = startGlobalLoading('Preparando la subida...')
+  try {
+    const ticket = await api<{ mediaId: string; putUrl: string; contentType: string }>('/api/media/ticket', {
+      method: 'POST', body: JSON.stringify({ purpose, mime, bytes: blob.size, duration }),
+    })
+    updateGlobalLoading(loadingId, 'Subiendo...', 0)
+    await putWithProgress(ticket.putUrl, ticket.contentType, blob, (percentage) => updateGlobalLoading(loadingId, 'Subiendo...', percentage))
+    updateGlobalLoading(loadingId, 'Subiendo...', 100)
+    await api(`/api/media/${encodeURIComponent(ticket.mediaId)}/complete`, { method: 'POST' }, true)
+    return ticket.mediaId
+  } finally {
+    finishGlobalLoading(loadingId)
+  }
 }
 
 export function AppProvider({ children, user }: { children: ReactNode; user: AppUser }) {
@@ -93,24 +120,27 @@ export function AppProvider({ children, user }: { children: ReactNode; user: App
   const [perfil, setPerfil] = useState<ClientProfile | null>(null)
   const [cargando, setCargando] = useState(true)
 
-  const recargar = useCallback(async () => {
-    const data = await api<{ solicitudes: Solicitud[]; productos: Producto[]; recibos: Recibo[]; tarifas: Tarifas; perfil: ClientProfile | null }>('/api/data')
-    setSolicitudes(data.solicitudes)
-    setProductos(data.productos)
-    setRecibos(data.recibos || [])
-    setTarifas(data.tarifas)
-    setPerfil(data.perfil)
-    setCargando(false)
+  const recargar = useCallback(async (silencioso = false) => {
+    try {
+      const data = await api<{ solicitudes: Solicitud[]; productos: Producto[]; recibos: Recibo[]; tarifas: Tarifas; perfil: ClientProfile | null }>('/api/data', undefined, silencioso)
+      setSolicitudes(data.solicitudes)
+      setProductos(data.productos)
+      setRecibos(data.recibos || [])
+      setTarifas(data.tarifas)
+      setPerfil(data.perfil)
+    } finally {
+      setCargando(false)
+    }
   }, [])
 
   useEffect(() => {
     let live = true
-    const run = async () => {
-      try { if (live) await recargar() } catch (error) { console.error(error) }
+    const run = async (silencioso = false) => {
+      try { if (live) await recargar(silencioso) } catch (error) { console.error(error) }
     }
     void run()
-    const timer = window.setInterval(run, 15_000)
-    const focus = () => { if (document.visibilityState === 'visible') void run() }
+    const timer = window.setInterval(() => void run(true), 15_000)
+    const focus = () => { if (document.visibilityState === 'visible') void run(true) }
     document.addEventListener('visibilitychange', focus)
     return () => { live = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', focus) }
   }, [recargar])
@@ -187,7 +217,7 @@ export function AppProvider({ children, user }: { children: ReactNode; user: App
   const listarLogsAdmin = useCallback(() => api<AdminLog[]>('/api/admin/logs'), [])
   const listarFinanzas = useCallback((month: string) => api<AdminFinance>(`/api/admin/finances?month=${encodeURIComponent(month)}`), [])
   const listarGananciasTecnico = useCallback(() => api<TechEarnings>('/api/tech/earnings'), [])
-  const consultarPago = useCallback((orderId: string) => api<{ id: string; estado: string; monto: number; pagadoEn: number | null }>(`/api/payments/${encodeURIComponent(orderId)}/status`), [])
+  const consultarPago = useCallback((orderId: string) => api<{ id: string; estado: string; monto: number; pagadoEn: number | null }>(`/api/payments/${encodeURIComponent(orderId)}/status`, undefined, true), [])
 
   const value = useMemo(() => ({ user, solicitudes, productos, recibos, tarifas, perfil, cargando, recargar, crearSolicitud, responder, decidir, agregarProducto, actualizarProducto, quitarProducto, actualizarTarifas, informe, checkoutReparacion, checkoutTienda, listarEquipo, guardarMiembro, quitarMiembro, guardarPerfil, listarMediosAdmin, listarPagosAdmin, listarLogsAdmin, listarFinanzas, listarGananciasTecnico, consultarPago }), [user, solicitudes, productos, recibos, tarifas, perfil, cargando, recargar, crearSolicitud, responder, decidir, agregarProducto, actualizarProducto, quitarProducto, actualizarTarifas, informe, checkoutReparacion, checkoutTienda, listarEquipo, guardarMiembro, quitarMiembro, guardarPerfil, listarMediosAdmin, listarPagosAdmin, listarLogsAdmin, listarFinanzas, listarGananciasTecnico, consultarPago])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
