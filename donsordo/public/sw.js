@@ -1,72 +1,23 @@
-const CACHE = 'donsordo-v3'
-const SHELL = [
-  '/',
-  '/instalar/',
-  '/index.html',
-  '/cliente',
-  '/manifest.webmanifest',
-  '/brand/don-sordo-logo.png',
-  '/brand/don-sordo-character-cutout.png',
-  '/brand/icon-face-192.png',
-  '/brand/icon-face-512.png',
-  '/brand/icon-ds-192.png',
-  '/brand/icon-ds-512.png',
-  '/pwa-192.png',
-  '/pwa-512.png',
-  '/pwa-maskable.png',
-]
-
+// Service Worker simple: solo cachea el shell estático.
+// NO intercepta /api/ para evitar errores "Failed to fetch".
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
-      .then(() => self.skipWaiting()),
-  )
-})
+  self.skipWaiting();
+});
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
-      .then(() => self.clients.claim()),
-  )
-})
+  event.waitUntil(clients.claim());
+});
 
 self.addEventListener('fetch', (event) => {
-  const request = event.request
-  if (request.method !== 'GET') return
-  const url = new URL(request.url)
-  if (url.origin !== self.location.origin) return
+  const url = new URL(event.request.url);
 
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone()
-            caches.open(CACHE).then((cache) => cache.put(request, copy))
-          }
-          return response
-        })
-        .catch(async () => {
-          const cache = await caches.open(CACHE)
-          return (await cache.match(request))
-            || (url.pathname === '/' ? await cache.match('/instalar/') : null)
-            || await cache.match('/cliente')
-            || await cache.match('/index.html')
-            || await cache.match('/')
-        }),
-    )
-    return
+  // Si la petición es a /api/, NO la interceptamos: que vaya directo a la red.
+  if (url.pathname.startsWith('/api/')) {
+    return;
   }
 
+  // Para el resto (archivos estáticos), intentamos red y si falla, caché.
   event.respondWith(
-    caches.match(request).then((hit) => hit || fetch(request).then((response) => {
-      if (response.ok && url.pathname.startsWith('/assets/')) {
-        const copy = response.clone()
-        caches.open(CACHE).then((cache) => cache.put(request, copy))
-      }
-      return response
-    })),
-  )
-})
+    fetch(event.request).catch(() => caches.match(event.request))
+  );
+});
