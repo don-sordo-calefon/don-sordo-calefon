@@ -29,6 +29,11 @@ import {
   IcTienda,
 } from '../icons'
 
+const N = (v: unknown) => {
+  const x = Number(v)
+  return Number.isFinite(x) ? x : 0
+}
+
 type Tab = 'bandeja' | 'tienda' | 'tarifas' | 'informes' | 'usuarios' | 'videos' | 'pagos' | 'logs' | 'finanzas' | 'perfil'
 
 export function TechApp({ onSalir }: { onSalir: () => void }) {
@@ -159,10 +164,10 @@ function GananciasTecnico({ cargar, onAjustes }: { cargar: () => Promise<TechEar
     <AppBar sub="Resumen" titulo="Mis ganancias" avatar={avatar} accion={<button type="button" className="a-rol-btn a-rol-btn--gear" onClick={onAjustes} aria-label="Abrir configuración" title="Configuración"><IcAjustes size={25} /></button>} />
     <main className="a-main">
       {datos ? <section className="a-bloque a-earnings">
-        <div className="a-admin-linea"><span>Total cobrado</span><strong>{clp(datos.bruto)}</strong></div>
-        <div className="a-admin-linea"><span>Comisión desarrollador · 10% configurable</span><strong>− {clp(datos.comision)}</strong></div>
-        <div className="a-admin-linea"><span>Reserva impuestos / permisos</span><strong>{datos.reserva !== undefined ? `− ${clp(datos.reserva)}` : 'No informada'}</strong></div>
-        <div className="a-earnings__neto"><span>Mi ganancia neta</span><strong>{clp(datos.neto)}</strong></div>
+        <div className="a-admin-linea"><span>Total cobrado</span><strong>{clp(N(datos.bruto))}</strong></div>
+        <div className="a-admin-linea"><span>Comisión desarrollador · 10% configurable</span><strong>− {clp(N(datos.comision))}</strong></div>
+        <div className="a-admin-linea"><span>Reserva impuestos / permisos</span><strong>{datos.reserva !== undefined ? `− ${clp(N(datos.reserva))}` : 'No informada'}</strong></div>
+        <div className="a-earnings__neto"><span>Mi ganancia neta</span><strong>{clp(N(datos.neto))}</strong></div>
         {datos.reserva === undefined ? <p className="a-bloque__pie">La reserva no viene informada por el backend; el neto mostrado corresponde al cálculo recibido.</p> : null}
       </section> : <Vacio titulo="Ganancias no disponibles" texto="No se pudo cargar el resumen." icono={<span aria-hidden="true">$</span>} />}
     </main>
@@ -329,7 +334,7 @@ function DetalleTecnico({
             {solicitud.precio ? (
               <div className="a-mini-precio">
                 <span>Presupuesto enviado</span>
-                <strong>{clp(solicitud.precio)}</strong>
+                <strong>{clp(N(solicitud.precio))}</strong>
                 <ChipEstado estado={solicitud.estado} />
               </div>
             ) : null}
@@ -378,7 +383,7 @@ function Cotizador({
       </header>
       <h2 className="a-cotizador__titulo">Valor de reparación</h2>
       <TecladoPrecio valor={precio} onCambiar={onPrecio} />
-      <p className="a-cotizador__total">Domicilio {clp(domicilio)} · Total {clp(domicilio + precio)}</p>
+      <p className="a-cotizador__total">Domicilio {clp(N(domicilio))} · Total {clp(N(domicilio) + N(precio))}</p>
       {errorEnvio ? <p className="a-auth__error" role="alert">{errorEnvio}</p> : null}
       <button type="button" className="a-btn a-btn--naranja a-btn--gigante" disabled={precio <= 0 || enviando} onClick={() => void enviar()}>
         {enviando ? 'Subiendo...' : errorEnvio ? 'Intentar de nuevo' : 'Enviar cotización'}
@@ -449,7 +454,7 @@ function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
               <img src={p.foto} alt="" />
               <span>
                   <b>{p.marca || 'Marca por confirmar'} · {p.nombre}</b>
-                  <strong>{clp(p.precio)}</strong>
+                  <strong>{clp(N(p.precio))}</strong>
                   <small>{p.stock} unidades</small>
                 </span>
               <button type="button" className="a-btn a-btn--fantasma" onClick={() => setProductoEditado(p)}>Editar</button>
@@ -581,9 +586,9 @@ function InformesAdmin({ cargar }: { cargar: () => Promise<Informe> }) {
           </div>
           <section className="a-bloque">
             <h2 className="a-bloque__titulo"><span>$</span> Resumen de pagos</h2>
-            <div className="a-admin-linea"><span>Ingresos de reparaciones</span><strong>{clp(data.solicitudes.ingresos)}</strong></div>
+            <div className="a-admin-linea"><span>Ingresos de reparaciones</span><strong>{clp(N(data.solicitudes.ingresos))}</strong></div>
             <div className="a-admin-linea"><span>Pagos Mercado Pago autorizados</span><strong>{data.pagos.autorizados}</strong></div>
-            <div className="a-admin-linea"><span>Ingresos Mercado Pago</span><strong>{clp(data.pagos.ingresos)}</strong></div>
+            <div className="a-admin-linea"><span>Ingresos Mercado Pago</span><strong>{clp(N(data.pagos.ingresos))}</strong></div>
             <div className="a-admin-linea"><span>Pagos pendientes</span><strong>{data.pagos.pendientes}</strong></div>
           </section>
           <section className="a-bloque">
@@ -594,7 +599,7 @@ function InformesAdmin({ cargar }: { cargar: () => Promise<Informe> }) {
           </section>
           {data.recientes.length ? <section className="a-bloque">
             <h2 className="a-bloque__titulo"><span>↻</span> Actividad reciente</h2>
-            {data.recientes.map((r) => <div className="a-admin-linea" key={r.id}><span>{r.cliente} · {new Date(r.fecha).toLocaleDateString('es-CL')}</span><strong>{r.total ? clp(r.total) : r.estado}</strong></div>)}
+            {data.recientes.map((r) => <div className="a-admin-linea" key={r.id}><span>{r.cliente} · {new Date(r.fecha).toLocaleDateString('es-CL')}</span><strong>{r.total ? clp(N(r.total)) : r.estado}</strong></div>)}
           </section> : null}
         </> : null}
         <button type="button" className="a-btn a-btn--fantasma a-btn--gigante" disabled={actualizando} onClick={() => void actualizar()}>{actualizando ? 'Actualizando…' : 'Actualizar informe'}</button>
@@ -638,7 +643,7 @@ function UsuariosAdmin() {
       <main className="a-main">
         <section className="a-bloque">
           <h2 className="a-bloque__titulo"><span>+</span> Agregar persona</h2>
-          <p className="a-bloque__pie">Escribe el correo de su cuenta Manus. El acceso técnico se activa al iniciar sesión; dueño y desarrollador se configuran por entorno.</p>
+          <p className="a-bloque__pie">Escribe el correo de su cuenta. El acceso técnico se activa al iniciar sesión; dueño y desarrollador se configuran por entorno.</p>
           <form className="a-team-form" onSubmit={(event) => void asignar(event)}>
             <label className="a-form__campo"><span>Correo</span><input type="email" required maxLength={320} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="persona@correo.cl" /></label>
             <label className="a-form__campo"><span>Rol</span><select value="tecnico" disabled><option value="tecnico">Técnico</option></select></label>
@@ -721,7 +726,7 @@ function PagosAdmin({ cargar }: { cargar: () => Promise<AdminPayment[]> }) {
       <div className="a-lista">
         {items.map((item) => <article className="a-bloque a-admin-pago" key={item.id}>
           <div className="a-sol__top"><b>{item.cliente || 'Cliente'}</b><span className={`a-chip ${item.estado === 'authorized' ? 'a-chip--pagada' : 'a-chip--enviada'}`}>{etiqueta(item.estado)}</span></div>
-          <strong className="a-cotizacion__num">{clp(item.monto)}</strong>
+          <strong className="a-cotizacion__num">{clp(N(item.monto))}</strong>
           <small>{item.tipo === 'reparacion' ? `Reparación · ${item.solicitudId.slice(-6).toUpperCase()}` : 'Compra de repuestos'} · {new Date(item.creadoEn).toLocaleString('es-CL')}</small>
           {item.estado === 'authorized' ? <div className="a-admin-linea"><span>Comprobante de pago · orden</span><strong>{item.referencia}</strong></div> : <div className="a-admin-linea"><span>Referencia de compra</span><strong>{item.referencia}</strong></div>}
           {item.comprobanteId ? <a className="a-btn a-btn--fantasma" href={`/api/receipts/${encodeURIComponent(item.comprobanteId)}.pdf`}>Descargar comprobante PDF</a> : null}
@@ -768,22 +773,22 @@ function FinanzasAdmin({ cargar }: { cargar: (month: string) => Promise<AdminFin
     }
   }
   return <>
-    <AppBar sub="Acceso exclusivo · dueño y desarrollador" titulo="Finanzas" />
+    <AppBar sub="Acceso exclusivo" titulo="Finanzas" />
     <main className="a-main">
       <label className="a-form__campo"><span>Mes del reporte</span><input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>
       {error ? <div className="a-resultado a-resultado--no" role="alert"><b>No se cargaron las finanzas</b><span>{error}</span></div> : null}
       {cargando && !data ? <div className="a-espera"><span className="a-spinner" /><b>Cargando</b></div> : null}
       {data ? <>
         <div className="a-stats">
-          <div className="a-stat"><strong>{data.cantidad}</strong><span>Pagos aprobados</span></div>
-          <div className="a-stat a-stat--naranja"><strong>{clp(data.montoTotal)}</strong><span>Total cobrado</span></div>
-          <div className="a-stat a-stat--verde"><strong>{clp(data.saldoDueno)}</strong><span>Saldo dueño</span></div>
+          <div className="a-stat"><strong>{N(data.cantidad)}</strong><span>Pagos aprobados</span></div>
+          <div className="a-stat a-stat--naranja"><strong>{clp(N((data as any).montoTotal ?? (data as any).totalCobrado))}</strong><span>Total cobrado</span></div>
+          <div className="a-stat a-stat--verde"><strong>{clp(N((data as any).saldoDueno ?? (data as any).netoTecnicos ?? (data as any).netoTecnico))}</strong><span>Saldo dueño</span></div>
         </div>
         <section className="a-bloque">
           <h2 className="a-bloque__titulo"><span>$</span> Comisión del desarrollador</h2>
-          <div className="a-admin-linea"><span>Porcentaje para nuevos pagos</span><strong>{data.porcentajeConfigurado}%</strong></div>
-          <div className="a-admin-linea"><span>Total del mes</span><strong>{clp(data.comisionDesarrollador)}</strong></div>
-          {data.reserva !== undefined ? <div className="a-admin-linea"><span>Reserva impuestos / permisos</span><strong>{clp(data.reserva)}</strong></div> : null}
+          <div className="a-admin-linea"><span>Porcentaje para nuevos pagos</span><strong>{N(data.porcentajeConfigurado)}%</strong></div>
+          <div className="a-admin-linea"><span>Total del mes</span><strong>{clp(N((data as any).comisionDesarrollador ?? (data as any).totalComision))}</strong></div>
+          {data.reserva !== undefined ? <div className="a-admin-linea"><span>Reserva impuestos / permisos</span><strong>{clp(N(data.reserva))}</strong></div> : null}
           <p className="a-bloque__pie">Cada orden conserva la tasa aplicada y el desglose calculado al aprobarse.</p>
         </section>
         <button className="a-btn a-btn--naranja a-btn--gigante" type="button" onClick={() => void descargarCsv()}>Descargar Reporte Mensual (CSV)</button>
@@ -791,10 +796,10 @@ function FinanzasAdmin({ cargar }: { cargar: (month: string) => Promise<AdminFin
           <h2 className="a-lista__titulo">Órdenes pagadas <span>{data.ordenes.length}</span></h2>
           {data.ordenes.map((order) => <article className="a-bloque" key={order.id}>
             <div className="a-sol__top"><b>{order.cliente || 'Cliente'} · {order.tipo === 'reparacion' ? 'Reparación' : 'Tienda'}</b><small>{new Date(order.fecha).toLocaleDateString('es-CL')}</small></div>
-            <div className="a-admin-linea"><span>Total bruto</span><strong>{clp(order.monto)}</strong></div>
-            <div className="a-admin-linea"><span>Desarrollador · {(order.tasaBps / 100).toFixed(2)}%</span><strong>{clp(order.comision)}</strong></div>
-            {'reserva' in order ? <div className="a-admin-linea"><span>Reserva impuestos / permisos</span><strong>{clp(Number(order.reserva) || 0)}</strong></div> : null}
-            <div className="a-admin-linea"><span>Saldo dueño / técnico</span><strong>{clp(order.saldoDueno)}</strong></div>
+            <div className="a-admin-linea"><span>Total bruto</span><strong>{clp(N(order.monto))}</strong></div>
+            <div className="a-admin-linea"><span>Desarrollador · {(N(order.tasaBps) / 100).toFixed(2)}%</span><strong>{clp(N(order.comision))}</strong></div>
+            {'reserva' in order ? <div className="a-admin-linea"><span>Reserva impuestos / permisos</span><strong>{clp(N((order as any).reserva))}</strong></div> : null}
+            <div className="a-admin-linea"><span>Saldo dueño / técnico</span><strong>{clp(N((order as any).saldoDueno ?? (order as any).netoTecnico ?? (order as any).neto))}</strong></div>
           </article>)}
         </section> : <Vacio titulo="Sin pagos aprobados" texto={`No hay órdenes pagadas en ${month}.`} />}
       </> : null}
@@ -814,7 +819,7 @@ function LogsAdmin({ cargar }: { cargar: () => Promise<AdminLog[]> }) {
   }
   useEffect(() => { void actualizar() }, [])
   return <>
-    <AppBar sub="Privado · dueño y desarrollador" titulo="Registro de errores" />
+    <AppBar sub="Privado" titulo="Registro de errores" />
     <main className="a-main">
       <section className="a-bloque"><p className="a-bloque__pie">Los errores de pagos se asignan al dueño para su conciliación; los errores generales de plataforma se asignan al desarrollador.</p></section>
       {error ? <div className="a-resultado a-resultado--no"><b>No se pudo abrir el registro</b><span>{error}</span></div> : null}
