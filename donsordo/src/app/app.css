@@ -2002,9 +2002,10 @@ html.modo-app body {
 }
 
 .a-global-loading__gif {
-  width: min(48vw, 180px);
-  height: min(48vw, 180px);
+  width: min(72vw, 260px);
+  height: min(72vw, 260px);
   object-fit: contain;
+  mix-blend-mode: multiply;
 }
 
 .a-global-loading__label {
