@@ -128,6 +128,12 @@ async function presign(objectKey: string, method: 'put' | 'get', expires = 300) 
   if (error || !data?.signedUrl) throw new Error('No se pudo preparar la lectura de Supabase Storage')
   return data.signedUrl
 }
+
+function fallbackDeclaredVideoDuration(_error: unknown, declaredDuration: number) {
+  const value = Math.floor(Number(declaredDuration) || 0)
+  return value > 0 ? value : null
+}
+
 async function storedVideoDuration(objectKey: string, expectedBytes: number, declaredDuration: number) {
   const dir = await mkdtemp(join(tmpdir(), 'dsc-video-'))
   const file = join(dir, 'upload')
@@ -178,7 +184,7 @@ async function restoreReservedStock(conn: any, itemsJson: string | null) {
         await conn.execute('UPDATE products SET stock=stock+? WHERE id=?', [quantity, item.id])
       }
     }
-  } catch { /* Un JSON histórico inválido no se interpreta como inventario confiable. */ }
+  } catch {}
 }
 
 async function mercadoPagoRequest<T>(path: string, token: string, init?: RequestInit): Promise<T> {
@@ -256,7 +262,6 @@ async function applyMercadoPagoPayment(payment: MercadoPagoPayment) {
     } else if (providerMapped === 'refunded') {
       await conn.execute('UPDATE payment_orders SET status=?,mp_payment_id=?,mp_status=?,mp_receipt_url=? WHERE id=?', ['refunded', paymentId, providerStatus, receiptUrl, orderId])
     } else if (order.status === 'pending') {
-      // Rejected or in-process attempts may be retried within an unexpired Checkout Pro preference.
       await conn.execute('UPDATE payment_orders SET mp_payment_id=?,mp_status=?,mp_receipt_url=? WHERE id=? AND status=?', [paymentId, providerStatus, receiptUrl, orderId, 'pending'])
     }
     await conn.commit()
@@ -687,6 +692,7 @@ export function createApi() {
       ORDER BY p.created_at DESC LIMIT 500`)
     return res.json(rows.map((p) => ({ id: p.id, tipo: p.kind, solicitudId: p.request_id || '', monto: Number(p.amount), estado: p.status, estadoProveedor: p.mp_status || '', pagoMercadoPago: p.mp_payment_id || '', urlComprobante: p.mp_receipt_url || '', referencia: p.mp_payment_id || p.mp_preference_id || p.buy_order, creadoEn: Number(p.created_at), pagadoEn: p.paid_at ? Number(p.paid_at) : null, cliente: p.client_name || p.email || '' })))
   })
+
   app.get('/api/admin/finances', requireUser, adminOnly, async (req, res) => {
     await ensureSchema()
     const range = monthRange(req.query.month)
@@ -701,8 +707,30 @@ export function createApi() {
       netoTecnico: Number(row.technician_net ?? row.owner_net ?? Number(row.amount) - Number(row.developer_commission || 0) - Number(row.reserve_amount || 0)), fecha: Number(row.paid_at || 0), pagoId: String(row.mp_payment_id || ''),
     }))
     const reserva = orders.reduce((total, order) => total + order.reserva, 0)
-    return res.json({ month: range.month, porcentajeConfigurado: parseCommissionPercent(process.env.COMISION_PORCENTAJE).ratePercent, reservaPorcentajeConfigurado: parseReservePercent(process.env.RESERVA_PORCENTAJE).ratePercent, cantidad: orders.length, montoTotal: orders.reduce((total, order) => total + order.monto, 0), comisionDesarrollador: orders.reduce((total, order) => total + order.comision, 0), reserva, reservaImpuestosPermisos: reserva, netoTecnicos: orders.reduce((total, order) => total + order.netoTecnico, 0), ordenes: orders })
+    const totalMonto = orders.reduce((total, order) => total + order.monto, 0)
+    const totalComision = orders.reduce((total, order) => total + order.comision, 0)
+    const totalNeto = orders.reduce((total, order) => total + order.netoTecnico, 0)
+    return res.json({
+      month: range.month,
+      porcentajeConfigurado: parseCommissionPercent(process.env.COMISION_PORCENTAJE).ratePercent,
+      reservaPorcentajeConfigurado: parseReservePercent(process.env.RESERVA_PORCENTAJE).ratePercent,
+      cantidad: orders.length,
+      pagosAprobados: orders.length,
+      montoTotal: totalMonto,
+      totalCobrado: totalMonto,
+      comisionDesarrollador: totalComision,
+      totalComision,
+      reserva,
+      reservaImpuestosPermisos: reserva,
+      netoTecnicos: totalNeto,
+      netoTecnico: totalNeto,
+      saldoDueno: totalNeto,
+      netoDueno: totalNeto,
+      totalNeto,
+      ordenes: orders,
+    })
   })
+
   app.get('/api/admin/finances.csv', requireUser, adminOnly, async (req, res) => {
     await ensureSchema()
     const range = monthRange(req.query.month)
@@ -725,6 +753,7 @@ export function createApi() {
     res.setHeader('Cache-Control', 'no-store')
     return res.send(csv)
   })
+
   app.get('/api/tech/earnings', requireUser, staffOnly, async (_req, res) => {
     await ensureSchema()
     const rateBps = parseCommissionPercent(process.env.COMISION_PORCENTAJE).commissionRateBps
@@ -734,8 +763,30 @@ export function createApi() {
       COALESCE(SUM(COALESCE(technician_net,owner_net,amount-COALESCE(developer_commission,FLOOR(amount * ? / 10000))-COALESCE(reserve_amount,0))),0) neto
       FROM payment_orders WHERE status='authorized'`, [rateBps, rateBps])
     const item = rows[0] || {}
-    return res.json({ cantidad: Number(item.cantidad || 0), bruto: Number(item.bruto || 0), comision: Number(item.comision || 0), reserva: Number(item.reserva || 0), reservaImpuestosPermisos: Number(item.reserva || 0), neto: Number(item.neto || 0) })
+    const cantidad = Number(item.cantidad || 0)
+    const bruto = Number(item.bruto || 0)
+    const comision = Number(item.comision || 0)
+    const reserva = Number(item.reserva || 0)
+    const neto = Number(item.neto || 0)
+    return res.json({
+      cantidad,
+      pagosAprobados: cantidad,
+      bruto,
+      montoTotal: bruto,
+      totalCobrado: bruto,
+      comision,
+      comisionDesarrollador: comision,
+      totalComision: comision,
+      reserva,
+      reservaImpuestosPermisos: reserva,
+      neto,
+      netoTecnico: neto,
+      netoTecnicos: neto,
+      saldoDueno: neto,
+      netoDueno: neto,
+    })
   })
+
   app.post('/api/payments/checkout', requireUser, async (req: AuthedRequest, res) => {
     const origin = safeOrigin(req.body?.origin, req)
     const type = String(req.body?.tipo || '')
