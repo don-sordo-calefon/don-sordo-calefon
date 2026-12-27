@@ -49,6 +49,11 @@ async function query<T = any[]>(client: Pool | PoolClient, sql: string, values: 
   const result: QueryResult = await client.query(convertSql(sql), values)
   const rows = result.rows as unknown as T
   const meta: CompatResult = { affectedRows: result.rowCount || 0 }
+  // FIX: MySQL compat — algunos endpoints hacen const [result] = ... y leen result.affectedRows.
+  // PostgreSQL entrega rows como array (vacío en UPDATE/DELETE). Añadimos affectedRows al array.
+  if (rows && typeof rows === 'object') {
+    try { (rows as any).affectedRows = meta.affectedRows } catch {}
+  }
   return [rows, meta]
 }
 
@@ -73,8 +78,6 @@ export function db() {
   }
 }
 
-// Las tablas/policies se aplican de forma explícita desde Supabase SQL Editor.
-// No se ejecuta DDL automáticamente desde un servidor web o función serverless.
 export async function ensureSchema() {
   await pgPool().query('SELECT 1')
 }
