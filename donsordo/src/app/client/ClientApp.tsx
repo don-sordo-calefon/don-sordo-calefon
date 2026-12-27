@@ -357,6 +357,15 @@ function Detalle({
   onDecidir: (id: string, estado: 'aceptada' | 'rechazada') => void
   onPagar: (id: string) => void
 }) {
+  const [efectivo, setEfectivo] = useState(false)
+
+  useEffect(() => {
+    if (!solicitud) return
+    try {
+      setEfectivo(localStorage.getItem(`cash_${solicitud.id}`) === '1')
+    } catch {}
+  }, [solicitud?.id])
+
   if (!solicitud) {
     return (
       <main className="a-main">
@@ -364,6 +373,15 @@ function Detalle({
         <Vacio titulo="Solicitud no encontrada" texto="Vuelve al historial para ver tus videos." />
       </main>
     )
+  }
+
+  const pagarEfectivo = () => {
+    try { localStorage.setItem(`cash_${solicitud.id}`, '1') } catch {}
+    setEfectivo(true)
+  }
+  const cambiarAMercadoPago = () => {
+    try { localStorage.removeItem(`cash_${solicitud.id}`) } catch {}
+    setEfectivo(false)
   }
 
   return (
@@ -445,8 +463,39 @@ function Detalle({
               <div className="a-resultado a-resultado--ok">
                 <IcCheck size={34} />
                 <b>Presupuesto aceptado</b>
-                <span>Paga para confirmar el servicio.</span>
-                <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={() => onPagar(solicitud.id)}>PAGAR CON MERCADO PAGO</button>
+                {efectivo ? (
+                  <>
+                    <span>Pagas en efectivo al técnico</span>
+                    <p style={{ fontSize: 12, opacity: 0.75, textAlign: 'center', margin: '4px 8px 10px' }}>
+                      Don Sordo coordinará la visita. Recibirás el pago en efectivo al llegar.
+                    </p>
+                    <button
+                      type="button"
+                      className="a-btn a-btn--fantasma"
+                      onClick={cambiarAMercadoPago}
+                    >
+                      Cambiar a Mercado Pago
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span>Elige cómo pagar</span>
+                    <button
+                      type="button"
+                      className="a-btn a-btn--naranja a-btn--gigante"
+                      onClick={pagarEfectivo}
+                    >
+                      PAGAR EN EFECTIVO AL TÉCNICO
+                    </button>
+                    <button
+                      type="button"
+                      className="a-btn a-btn--fantasma a-btn--gigante"
+                      onClick={() => onPagar(solicitud.id)}
+                    >
+                      PAGAR CON MERCADO PAGO
+                    </button>
+                  </>
+                )}
               </div>
             ) : null}
 
