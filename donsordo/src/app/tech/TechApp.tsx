@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useApp } from '../AppProvider'
 import type { AdminFinance, AdminLog, AdminMedia, AdminPayment, AppUser, Informe, Tarifas, TechEarnings, TeamMember } from '../AppProvider'
 import { DescargaVideo, Reproductor, VencimientoVideo } from '../media'
@@ -6,6 +6,7 @@ import { clp, hace, type Solicitud } from '../types'
 import avatar from '../../assets/don-sordo-logo-original.png'
 import { authenticatedFetch } from '../supabase'
 import { finishGlobalLoading, startGlobalLoading } from '../global-loading'
+import { MapView } from '../MapView'
 import {
   AppBar,
   BottomNav,
@@ -242,31 +243,37 @@ function Bandeja({
             <h2 className="a-lista__titulo">
               Solicitudes <span>{solicitudes.length}</span>
             </h2>
-            {solicitudes.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={`a-sol ${s.estado === 'enviada' ? 'is-nueva' : ''}`}
-                onClick={() => onVer(s.id)}
-              >
-                <span className="a-sol__miniatura a-sol__miniatura--naranja">
-                  <IcPlay size={20} />
-                </span>
-                <span className="a-sol__cuerpo">
-                  <span className="a-sol__top">
-                    <b>
-                      {s.clienteNombre} · #{s.id.slice(-4).toUpperCase()}
-                    </b>
-                    <ChipEstado estado={s.estado} />
+            {solicitudes.map((s) => {
+              const color = (s.estado === 'pagada' || s.estado === 'aceptada') ? '#18a150'
+                : (s.estado === 'respondida') ? '#f5a623'
+                : '#e74c3c'
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`a-sol ${s.estado === 'enviada' ? 'is-nueva' : ''}`}
+                  style={{ borderLeft: `8px solid ${color}` }}
+                  onClick={() => onVer(s.id)}
+                >
+                  <span className="a-sol__miniatura a-sol__miniatura--naranja">
+                    <IcPlay size={20} />
                   </span>
-                  <small>
-                    {hace(s.creadaEn)}
-                    {s.precio ? ` · ${clp(s.precio)}` : ' · sin cotizar'}
-                  </small>
-                </span>
-                <IcFlecha size={20} />
-              </button>
-            ))}
+                  <span className="a-sol__cuerpo">
+                    <span className="a-sol__top">
+                      <b>
+                        {s.clienteNombre} · #{s.id.slice(-4).toUpperCase()}
+                      </b>
+                      <ChipEstado estado={s.estado} />
+                    </span>
+                    <small>
+                      {hace(s.creadaEn)}
+                      {s.precio ? ` · ${clp(s.precio)}` : ' · sin cotizar'}
+                    </small>
+                  </span>
+                  <IcFlecha size={20} />
+                </button>
+              )
+            })}
           </div>
         )}
       </main>
@@ -294,6 +301,10 @@ function DetalleTecnico({
     )
   }
 
+  const statusMap: 'red' | 'green' = (solicitud.estado === 'pagada' || solicitud.estado === 'aceptada') ? 'green' : 'red'
+  const lat = (solicitud as any).latCliente as number | null | undefined
+  const lng = (solicitud as any).lngCliente as number | null | undefined
+
   return (
     <>
       <AppBar sub={`${solicitud.clienteNombre} · ${hace(solicitud.creadaEn)}`} titulo={`Solicitud #${solicitud.id.slice(-4).toUpperCase()}`} />
@@ -302,6 +313,24 @@ function DetalleTecnico({
         <Reproductor videoId={solicitud.videoCliente} className="a-video--grande" />
         <VencimientoVideo venceEn={solicitud.videoVenceEn} />
         <DescargaVideo videoId={solicitud.videoCliente} />
+
+        {lat != null && lng != null ? (
+          <section className="a-bloque">
+            <h2 className="a-bloque__titulo"><span>📍</span> Ubicación del cliente</h2>
+            {statusMap === 'green' ? (
+              <p className="a-bloque__pie" style={{ marginBottom: 8 }}>🟢 Ya aceptada / pagada</p>
+            ) : (
+              <p className="a-bloque__pie" style={{ marginBottom: 8 }}>🔴 Pendiente de reparación</p>
+            )}
+            <MapView lat={lat} lng={lng} status={statusMap} />
+          </section>
+        ) : (
+          <section className="a-bloque">
+            <h2 className="a-bloque__titulo"><span>📍</span> Ubicación del cliente</h2>
+            <p className="a-bloque__pie">El cliente aún no ha guardado su ubicación.</p>
+          </section>
+        )}
+
         <section className="a-bloque">
           <h2 className="a-bloque__titulo"><span>⌂</span> Datos para la visita</h2>
           <div className="a-admin-linea"><span>RUT</span><strong>{solicitud.rutCliente || 'No informado'}</strong></div>
@@ -367,7 +396,7 @@ function Cotizador({
     setEnviando(true)
     setErrorEnvio('')
     try { await onEnviar() }
-    catch (error) { setErrorEnvio(error instanceof Error ? error.message : 'No se pudo enviar. Toca “Intentar de nuevo”.') }
+    catch (error) { setErrorEnvio(error instanceof Error ? error.message : 'No se pudo enviar. Toca "Intentar de nuevo".') }
     finally { setEnviando(false) }
   }
 
@@ -430,7 +459,7 @@ function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
       setAbierto(false)
       aviso.mostrar('Repuesto publicado en la tienda')
     } catch (error) {
-      setErrorPublicar(error instanceof Error ? `${error.message} Puedes tocar “Intentar de nuevo”.` : 'No se pudo publicar. Toca “Intentar de nuevo”.')
+      setErrorPublicar(error instanceof Error ? `${error.message} Puedes tocar "Intentar de nuevo".` : 'No se pudo publicar. Toca "Intentar de nuevo".')
     } finally { setPublicando(false) }
   }
 
@@ -527,7 +556,6 @@ function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
     </>
   )
 }
-
 
 function TarifasAdmin({ tarifas, guardar }: { tarifas: Tarifas; guardar: (tarifas: Tarifas) => Promise<void> }) {
   const [domicilio, setDomicilio] = useState(tarifas.domicilio)
