@@ -165,7 +165,10 @@ async function storedVideoDuration(objectKey: string, expectedBytes: number, dec
 function mapRequest(row: any) {
   return {
     id: row.id, clienteId: row.client_id, clienteNombre: row.client_name, creadaEn: Number(row.created_at),
-    rutCliente: row.client_rut || '', domicilioCliente: row.client_address || '', banos: row.bathrooms === null ? null : Number(row.bathrooms), llavesAguaCaliente: row.hot_water_taps === null ? null : Number(row.hot_water_taps),
+    rutCliente: row.client_rut || '', domicilioCliente: row.client_address || '',
+    latCliente: row.client_latitude === null || row.client_latitude === undefined ? null : Number(row.client_latitude),
+    lngCliente: row.client_longitude === null || row.client_longitude === undefined ? null : Number(row.client_longitude),
+    banos: row.bathrooms === null ? null : Number(row.bathrooms), llavesAguaCaliente: row.hot_water_taps === null ? null : Number(row.hot_water_taps),
     estado: row.status, videoCliente: row.client_video_id, videoTecnico: row.technician_video_id || undefined,
     precio: Number(row.total_price), visitaDomicilio: Number(row.visit_fee), precioReparacion: Number(row.repair_price),
     respondidaEn: row.responded_at ? Number(row.responded_at) : undefined,
@@ -274,12 +277,14 @@ async function applyMercadoPagoPayment(payment: MercadoPagoPayment) {
 
 async function getProfile(openId: string, token: string) {
   const { data, error } = await supabaseForUser(token).from('profiles')
-    .select('rut,name,address,bathrooms,hot_water_taps').eq('id', openId).maybeSingle()
+    .select('rut,name,address,bathrooms,hot_water_taps,latitude,longitude').eq('id', openId).maybeSingle()
   if (error) throw error
   return data ? {
     rut: data.rut || '', nombres: data.name || '', domicilio: data.address || '',
     banos: data.bathrooms === null ? '' : Number(data.bathrooms),
     llavesAguaCaliente: data.hot_water_taps === null ? '' : Number(data.hot_water_taps),
+    latitude: data.latitude === null || data.latitude === undefined ? null : Number(data.latitude),
+    longitude: data.longitude === null || data.longitude === undefined ? null : Number(data.longitude),
   } : null
 }
 
@@ -357,14 +362,23 @@ export function createApi() {
     const domicilio = String(req.body?.domicilio || '').trim().slice(0, 500)
     const banos = Math.floor(Number(req.body?.banos))
     const llaves = Math.floor(Number(req.body?.llavesAguaCaliente))
+    const latitudeRaw = req.body?.latitude
+    const longitudeRaw = req.body?.longitude
+    const latitude = latitudeRaw === undefined || latitudeRaw === null || latitudeRaw === '' ? null : Number(latitudeRaw)
+    const longitude = longitudeRaw === undefined || longitudeRaw === null || longitudeRaw === '' ? null : Number(longitudeRaw)
     if (!rutValido(rut)) return res.status(400).json({ error: 'Revisa el RUT ingresado' })
     if (nombres.length < 3 || domicilio.length < 5) return res.status(400).json({ error: 'Completa nombres y domicilio' })
     if (![banos, llaves].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 30)) return res.status(400).json({ error: 'Indica cantidades válidas de baños y llaves' })
+    if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) return res.status(400).json({ error: 'Latitud inválida' })
+    if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) return res.status(400).json({ error: 'Longitud inválida' })
     const rutSinSeparadores = rut.replace(/[.\s-]/g, '')
     const rutLimpio = `${rutSinSeparadores.slice(0, -1)}-${rutSinSeparadores.slice(-1)}`
-    const { error } = await supabaseForUser(req.supabaseToken!).from('profiles').update({ name: nombres, rut: rutLimpio, address: domicilio, bathrooms: banos, hot_water_taps: llaves, updated_at: new Date().toISOString() }).eq('id', req.user!.openId)
+    const updatePayload: any = { name: nombres, rut: rutLimpio, address: domicilio, bathrooms: banos, hot_water_taps: llaves, updated_at: new Date().toISOString() }
+    if (latitude !== null) updatePayload.latitude = latitude
+    if (longitude !== null) updatePayload.longitude = longitude
+    const { error } = await supabaseForUser(req.supabaseToken!).from('profiles').update(updatePayload).eq('id', req.user!.openId)
     if (error) throw error
-    return res.json({ rut: rutLimpio, nombres, domicilio, banos, llavesAguaCaliente: llaves })
+    return res.json({ rut: rutLimpio, nombres, domicilio, banos, llavesAguaCaliente: llaves, latitude, longitude })
   })
 
   app.get('/api/data', requireUser, async (req: AuthedRequest, res) => {
@@ -405,8 +419,8 @@ export function createApi() {
     if (!profile || !profile.rut || !profile.domicilio || profile.banos === '' || profile.llavesAguaCaliente === '') return res.status(409).json({ error: 'Completa tu perfil antes de enviar una solicitud' })
     const requestId = id()
     await db().execute(
-      'INSERT INTO service_requests (id,client_id,client_name,status,client_video_id,client_rut,client_address,bathrooms,hot_water_taps,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      [requestId, req.user!.openId, profile.nombres, 'enviada', mediaId, profile.rut, profile.domicilio, profile.banos, profile.llavesAguaCaliente, now()],
+      'INSERT INTO service_requests (id,client_id,client_name,status,client_video_id,client_rut,client_address,bathrooms,hot_water_taps,client_latitude,client_longitude,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      [requestId, req.user!.openId, profile.nombres, 'enviada', mediaId, profile.rut, profile.domicilio, profile.banos, profile.llavesAguaCaliente, profile.latitude ?? null, profile.longitude ?? null, now()],
     )
     return res.status(201).json({ id: requestId })
   })
