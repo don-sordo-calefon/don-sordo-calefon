@@ -12,7 +12,15 @@ import { authenticatedFetch } from './supabase'
 import { finishGlobalLoading, startGlobalLoading, updateGlobalLoading } from './global-loading'
 
 export type AppUser = { openId: string; email: string; name: string; role: 'cliente' | 'tecnico' | 'admin'; roleSelected: boolean }
-export type ClientProfile = { rut: string; nombres: string; domicilio: string; banos: number | ''; llavesAguaCaliente: number | '' }
+export type ClientProfile = {
+  rut: string
+  nombres: string
+  domicilio: string
+  banos: number | ''
+  llavesAguaCaliente: number | ''
+  latitude?: number | null
+  longitude?: number | null
+}
 export type TeamMember = { email: string; nombre: string; role: 'tecnico' | 'admin'; registrado: boolean; principal: boolean }
 export type Tarifas = { domicilio: number; reparacion: number }
 export type Informe = {
