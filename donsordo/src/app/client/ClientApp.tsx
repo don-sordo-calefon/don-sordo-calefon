@@ -546,14 +546,48 @@ function PerfilCliente({
   const [domicilio, setDomicilio] = useState(inicial?.domicilio || '')
   const [banos, setBanos] = useState(inicial?.banos === '' || inicial?.banos === undefined ? '' : String(inicial.banos))
   const [llaves, setLlaves] = useState(inicial?.llavesAguaCaliente === '' || inicial?.llavesAguaCaliente === undefined ? '' : String(inicial.llavesAguaCaliente))
+  const [ubicacion, setUbicacion] = useState<{ lat: number; lng: number } | null>(
+    inicial?.latitude != null && inicial?.longitude != null
+      ? { lat: inicial.latitude, lng: inicial.longitude }
+      : null
+  )
+  const [ubicacionError, setUbicacionError] = useState('')
+  const [buscandoUbicacion, setBuscandoUbicacion] = useState(false)
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
+
+  const usarUbicacion = () => {
+    setUbicacionError('')
+    if (!navigator.geolocation) {
+      setUbicacionError('Tu navegador no soporta ubicación')
+      return
+    }
+    setBuscandoUbicacion(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUbicacion({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+        setBuscandoUbicacion(false)
+      },
+      (err) => {
+        setBuscandoUbicacion(false)
+        if (err.code === 1) setUbicacionError('Permiso denegado. Activa la ubicación en el navegador.')
+        else setUbicacionError('No se pudo obtener la ubicación. Intenta de nuevo.')
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    )
+  }
+
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setGuardando(true)
     setError('')
     try {
-      await guardar({ rut, nombres, domicilio, banos: Number(banos), llavesAguaCaliente: Number(llaves) })
+      await guardar({
+        rut, nombres, domicilio,
+        banos: Number(banos), llavesAguaCaliente: Number(llaves),
+        latitude: ubicacion?.lat ?? null,
+        longitude: ubicacion?.lng ?? null,
+      })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'No se pudo guardar el perfil')
     } finally { setGuardando(false) }
@@ -570,6 +604,24 @@ function PerfilCliente({
           <label className="a-form__campo"><span>Baños</span><input required type="number" min="0" max="30" step="1" value={banos} onChange={(event) => setBanos(event.target.value)} /></label>
           <label className="a-form__campo"><span>Llaves de agua caliente</span><input required type="number" min="0" max="30" step="1" value={llaves} onChange={(event) => setLlaves(event.target.value)} /></label>
         </div>
+
+        <div className="a-form__campo">
+          <span>📍 Ubicación del calefón</span>
+          {ubicacion ? (
+            <>
+              <p className="a-bloque__pie">✓ Ubicación guardada: {ubicacion.lat.toFixed(5)}, {ubicacion.lng.toFixed(5)}</p>
+              <button type="button" className="a-btn a-btn--fantasma" onClick={usarUbicacion} disabled={buscandoUbicacion}>
+                {buscandoUbicacion ? 'Buscando…' : 'Actualizar ubicación'}
+              </button>
+            </>
+          ) : (
+            <button type="button" className="a-btn a-btn--naranja" onClick={usarUbicacion} disabled={buscandoUbicacion}>
+              {buscandoUbicacion ? 'Buscando…' : '📍 Usar mi ubicación actual'}
+            </button>
+          )}
+          {ubicacionError ? <p className="a-auth__error" role="alert">{ubicacionError}</p> : null}
+        </div>
+
         {error ? <p className="a-auth__error" role="alert">{error}</p> : null}
         <button className="a-btn a-btn--naranja a-btn--gigante" type="submit" disabled={guardando}>{guardando ? 'Guardando…' : inicial ? 'Guardar perfil' : 'Continuar'}</button>
       </form>
