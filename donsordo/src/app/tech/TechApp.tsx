@@ -77,7 +77,7 @@ export function TechApp({ onSalir }: { onSalir: () => void }) {
             onResponder={() => setGrabando(true)}
           />
         ) : (
-            <Bandeja solicitudes={solicitudes} onVer={setDetalle} onSalir={onSalir} onAjustes={() => setAjustesAbiertos(true)} />
+          <Bandeja solicitudes={solicitudes} onVer={setDetalle} onSalir={onSalir} onAjustes={() => setAjustesAbiertos(true)} />
         )
       ) : tab === 'tienda' ? (
         <TiendaTecnico onAjustes={() => setAjustesAbiertos(true)} />
@@ -176,15 +176,16 @@ function GananciasTecnico({ cargar, onAjustes }: { cargar: () => Promise<TechEar
 }
 
 function PerfilTecnico({ user, onVolver, onSalir }: { user: AppUser; onVolver: () => void; onSalir: () => void }) {
+  const etiquetaRol = user.role === 'admin' ? 'DESARROLLADOR' : 'TÉCNICO'
   return <>
     <AppBar sub="Configuración" titulo="Mi perfil" avatar={avatar} />
     <main className="a-main">
       <Volver onIr={onVolver} />
       <section className="a-bloque a-tech-profile">
         <img src={avatar} alt="" />
-        <h2>{user.name || 'Técnico'}</h2>
+        <h2>{user.name || etiquetaRol}</h2>
         <p>{user.email}</p>
-        <span>TÉCNICO</span>
+        <span>{etiquetaRol}</span>
       </section>
       <button type="button" className="a-btn a-btn--fantasma a-profile-logout" onClick={onSalir}>Cerrar sesión</button>
     </main>
@@ -482,10 +483,10 @@ function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
             <div key={p.id} className="a-gestion__item">
               <img src={p.foto} alt="" />
               <span>
-                  <b>{p.marca || 'Marca por confirmar'} · {p.nombre}</b>
-                  <strong>{clp(N(p.precio))}</strong>
-                  <small>{p.stock} unidades</small>
-                </span>
+                <b>{p.marca || 'Marca por confirmar'} · {p.nombre}</b>
+                <strong>{clp(N(p.precio))}</strong>
+                <small>{p.stock} unidades</small>
+              </span>
               <button type="button" className="a-btn a-btn--fantasma" onClick={() => setProductoEditado(p)}>Editar</button>
               <button
                 type="button"
@@ -854,7 +855,18 @@ function LogsAdmin({ cargar }: { cargar: () => Promise<AdminLog[]> }) {
       {items.map((item) => <article className="a-bloque" key={item.id}>
         <div className="a-sol__top"><b>{item.responsable}</b><small>{new Date(item.fecha).toLocaleString('es-CL')}</small></div>
         <p className="a-bloque__pie">Área: {item.area}</p>
-        <p className="a-auth__error">{item.mensaje}</p>
+        <pre style={{
+          background: '#1f2937',
+          color: '#f9fafb',
+          padding: '12px 14px',
+          borderRadius: 10,
+          fontFamily: 'ui-monospace, monospace',
+          fontSize: 13,
+          lineHeight: 1.4,
+          whiteSpace: 'pre-wrap',
+          wordBreak: 'break-word',
+          margin: 0,
+        }}>{item.mensaje}</pre>
       </article>)}
       <button type="button" className="a-btn a-btn--fantasma a-btn--gigante" disabled={cargando} onClick={() => void actualizar()}>{cargando ? 'Actualizando…' : 'Actualizar registro'}</button>
     </main>
