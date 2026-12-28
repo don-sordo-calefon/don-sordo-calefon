@@ -7,6 +7,7 @@ import avatar from '../../assets/don-sordo-logo-original.png'
 import { authenticatedFetch } from '../supabase'
 import { finishGlobalLoading, startGlobalLoading } from '../global-loading'
 import { MapView } from '../MapView'
+import { DevPanel } from './DevPanel'
 import {
   AppBar,
   BottomNav,
