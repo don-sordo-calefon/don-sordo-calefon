@@ -222,7 +222,6 @@ export function Grabador({
               ref={archivoRef}
               type="file"
               accept="video/*"
-              capture="environment"
               hidden
               onChange={(e) => {
                 const f = e.target.files?.[0]
