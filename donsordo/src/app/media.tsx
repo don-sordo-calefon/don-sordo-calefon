@@ -51,8 +51,9 @@ export function useGrabadora() {
     }
     setFase('abriendo')
     try {
+      // 100% visual: sin micrófono. Cámara trasera forzada con "exact".
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       })
       streamRef.current = stream
@@ -88,7 +89,7 @@ export function useGrabadora() {
       setError(
         motivo
           ? 'No nos diste permiso para usar la cámara.'
-          : 'No pudimos abrir la cámara de este equipo.',
+          : 'No pudimos abrir la cámara trasera de este equipo.',
       )
     }
   }, [soltarCamara])
