@@ -275,7 +275,7 @@ async function applyMercadoPagoPayment(payment: MercadoPagoPayment) {
   } finally { conn.release() }
 }
 
-// PERFIL TOLERANTE: nunca lanza error 500 si falla la lectura
+// PERFIL TOLERANTE: nunca lanza 500 si falla la lectura
 async function getProfile(openId: string, token: string) {
   try {
     const { data, error } = await supabaseForUser(token).from('profiles')
@@ -473,6 +473,4 @@ export function createApi() {
     const purpose = String(req.body?.purpose || '')
     const mime = String(req.body?.mime || '').toLowerCase()
     const bytes = Math.floor(Number(req.body?.bytes))
-    const seconds = Math.floor(Number(req.body?.duration || 0))
-    const isVideo = ['client-video', 'tech-video'].includes(purpose)
-    const adminPurpose = purpose
+    const seconds
