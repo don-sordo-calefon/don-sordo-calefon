@@ -1827,3 +1827,12 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/* Accesibilidad */
+html[data-font-size="grande"] { font-size: 18px; }
+html[data-font-size="muy-grande"] { font-size: 20px; }
+html[data-color-mode="daltonico"] {
+  --a-naranja: #0072B2;
+  --a-verde: #009E73;
+  --a-rojo: #D55E00;
+}
