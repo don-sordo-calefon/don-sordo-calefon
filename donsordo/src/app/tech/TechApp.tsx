@@ -6,6 +6,7 @@ import { clp, hace, type Solicitud } from '../types'
 import avatar from '../../assets/don-sordo-logo-original.png'
 import { authenticatedFetch } from '../supabase'
 import { finishGlobalLoading, startGlobalLoading } from '../global-loading'
+import { usePrefs } from '../preferences'
 import { MapView } from '../MapView'
 import { DevPanel } from './DevPanel'
 import {
@@ -182,6 +183,7 @@ function GananciasTecnico({ cargar, onAjustes }: { cargar: () => Promise<TechEar
 
 function PerfilTecnico({ user, onVolver, onSalir }: { user: AppUser; onVolver: () => void; onSalir: () => void }) {
   const etiquetaRol = user.role === 'admin' ? 'DESARROLLADOR' : 'TÉCNICO'
+  const { prefs, update } = usePrefs()
   return <>
     <AppBar sub="Configuración" titulo="Mi perfil" avatar={avatar} />
     <main className="a-main">
@@ -191,6 +193,24 @@ function PerfilTecnico({ user, onVolver, onSalir }: { user: AppUser; onVolver: (
         <h2>{user.name || etiquetaRol}</h2>
         <p>{user.email}</p>
         <span>{etiquetaRol}</span>
+      </section>
+      <section className="a-bloque">
+        <h2 className="a-bloque__titulo"><span>⚙</span> Accesibilidad</h2>
+        <label className="a-form__campo">
+          <span>Tamaño de letra</span>
+          <select value={prefs.fontSize} onChange={(e) => update({ fontSize: e.target.value as any })}>
+            <option value="normal">Normal</option>
+            <option value="grande">Grande</option>
+            <option value="muy-grande">Muy grande</option>
+          </select>
+        </label>
+        <label className="a-form__campo">
+          <span>Modo daltónico</span>
+          <select value={prefs.colorMode} onChange={(e) => update({ colorMode: e.target.value as any })}>
+            <option value="normal">Normal</option>
+            <option value="daltonico">Daltónico</option>
+          </select>
+        </label>
       </section>
       <button type="button" className="a-btn a-btn--fantasma a-profile-logout" onClick={onSalir}>Cerrar sesión</button>
     </main>
