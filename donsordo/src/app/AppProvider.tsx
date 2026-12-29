@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -37,6 +38,7 @@ export type AdminLog = { id: string; area: string; responsable: string; mensaje:
 export type AdminFinance = { month: string; porcentajeConfigurado: number; cantidad: number; montoTotal: number; comisionDesarrollador: number; saldoDueno: number; reserva?: number; ordenes: Array<{ id: string; cliente: string; tipo: string; solicitudId: string; monto: number; tasaBps: number; comision: number; saldoDueno: number; reserva?: number; fecha: number; pagoId: string }> }
 export type TechEarnings = { cantidad: number; bruto: number; comision: number; reserva?: number; neto: number }
 export type Recibo = { id: string; codigo: string; monto: number; tipo: string; solicitudId: string; fecha: number }
+
 type Contexto = {
   user: AppUser
   solicitudes: Solicitud[]
@@ -96,8 +98,8 @@ function putWithProgress(url: string, contentType: string, blob: Blob, onProgres
       if (request.status >= 200 && request.status < 300) resolve()
       else reject(new Error(`No se pudo guardar el archivo (HTTP ${request.status}). Inténtalo otra vez.`))
     }
-    request.onerror = () => reject(new Error('Se perdió la conexión durante la subida. Revisa internet y toca “Intentar de nuevo”.'))
-    request.ontimeout = () => reject(new Error('La subida tardó demasiado. Revisa internet y toca “Intentar de nuevo”.'))
+    request.onerror = () => reject(new Error('Se perdió la conexión durante la subida. Revisa internet y toca "Intentar de nuevo".'))
+    request.ontimeout = () => reject(new Error('La subida tardó demasiado. Revisa internet y toca "Intentar de nuevo".'))
     request.onabort = () => reject(new Error('La subida se canceló. Puedes intentarlo de nuevo.'))
     request.send(blob)
   })
@@ -153,6 +155,29 @@ export function AppProvider({ children, user }: { children: ReactNode; user: App
     document.addEventListener('visibilitychange', focus)
     return () => { live = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', focus) }
   }, [recargar])
+
+  /* ---------- NOTIFICACIONES (solo técnico y cliente) ---------- */
+  const prevNuevasRef = useRef(0)
+  const prevListasRef = useRef(0)
+
+  useEffect(() => {
+    if (user.role === 'admin') return
+    void pedirPermisoNotificaciones()
+  }, [user.role])
+
+  useEffect(() => {
+    if (user.role === 'admin') return
+    const nuevas = solicitudes.filter((s) => s.estado === 'enviada').length
+    const listas = solicitudes.filter((s) => s.estado === 'respondida').length
+    if (user.role === 'tecnico' && nuevas > prevNuevasRef.current) {
+      notificar('Don Sordo Calefón', 'Tienes una solicitud nueva')
+    }
+    if (user.role === 'cliente' && listas > prevListasRef.current) {
+      notificar('Don Sordo Calefón', 'Tienes una cotización lista')
+    }
+    prevNuevasRef.current = nuevas
+    prevListasRef.current = listas
+  }, [solicitudes, user.role])
 
   const crearSolicitud = useCallback(async (blob: Blob, mime: string, duracion: number) => {
     const video = blob.type === mime ? blob : new Blob([blob], { type: mime })
