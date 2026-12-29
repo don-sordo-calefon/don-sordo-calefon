@@ -1,3 +1,4 @@
+import { usePrefs } from '../preferences'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useApp } from '../AppProvider'
 import type { ClientProfile } from '../AppProvider'
@@ -532,7 +533,7 @@ function IcCerrarSimple() {
   )
 }
 
-function PerfilCliente({
+function PerfilCliente({  const { prefs, update } = usePrefs()
   inicial,
   guardar,
   compacta = false,
@@ -623,6 +624,19 @@ function PerfilCliente({
         </div>
 
         {error ? <p className="a-auth__error" role="alert">{error}</p> : null}
+                <div className="a-form__campo">
+          <span>⚙ Accesibilidad</span>
+          <label className="a-form__campo"><span>Tamaño de letra</span>
+            <select value={prefs.fontSize} onChange={(e) => update({ fontSize: e.target.value as any })}>
+              <option value="normal">Normal</option><option value="grande">Grande</option><option value="muy-grande">Muy grande</option>
+            </select>
+          </label>
+          <label className="a-form__campo"><span>Modo daltónico</span>
+            <select value={prefs.colorMode} onChange={(e) => update({ colorMode: e.target.value as any })}>
+              <option value="normal">Normal</option><option value="daltonico">Daltónico</option>
+            </select>
+          </label>
+        </div>
         <button className="a-btn a-btn--naranja a-btn--gigante" type="submit" disabled={guardando}>{guardando ? 'Guardando…' : inicial ? 'Guardar perfil' : 'Continuar'}</button>
       </form>
     </main>
