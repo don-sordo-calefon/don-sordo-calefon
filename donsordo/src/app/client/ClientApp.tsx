@@ -533,7 +533,7 @@ function IcCerrarSimple() {
   )
 }
 
-function PerfilCliente({  const { prefs, update } = usePrefs()
+function PerfilCliente({
   inicial,
   guardar,
   compacta = false,
@@ -542,6 +542,7 @@ function PerfilCliente({  const { prefs, update } = usePrefs()
   guardar: (value: ClientProfile) => Promise<void>
   compacta?: boolean
 }) {
+  const { prefs, update } = usePrefs()
   const [rut, setRut] = useState(inicial?.rut || '')
   const [nombres, setNombres] = useState(inicial?.nombres || '')
   const [domicilio, setDomicilio] = useState(inicial?.domicilio || '')
@@ -623,8 +624,7 @@ function PerfilCliente({  const { prefs, update } = usePrefs()
           {ubicacionError ? <p className="a-auth__error" role="alert">{ubicacionError}</p> : null}
         </div>
 
-        {error ? <p className="a-auth__error" role="alert">{error}</p> : null}
-                <div className="a-form__campo">
+        <div className="a-form__campo">
           <span>⚙ Accesibilidad</span>
           <label className="a-form__campo"><span>Tamaño de letra</span>
             <select value={prefs.fontSize} onChange={(e) => update({ fontSize: e.target.value as any })}>
@@ -637,6 +637,8 @@ function PerfilCliente({  const { prefs, update } = usePrefs()
             </select>
           </label>
         </div>
+
+        {error ? <p className="a-auth__error" role="alert">{error}</p> : null}
         <button className="a-btn a-btn--naranja a-btn--gigante" type="submit" disabled={guardando}>{guardando ? 'Guardando…' : inicial ? 'Guardar perfil' : 'Continuar'}</button>
       </form>
     </main>
