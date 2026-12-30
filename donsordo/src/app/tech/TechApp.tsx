@@ -58,7 +58,7 @@ export function TechApp({ onSalir }: { onSalir: () => void }) {
   const aviso = useAviso()
 
   const nuevas = solicitudes.filter((s) => s.estado === 'enviada').length
-    // Desarrollador: ve panel dedicado, NO videos
+  // Desarrollador: ve panel dedicado, NO videos
   if (esAdmin) {
     return <DevPanel onSalir={onSalir} />
   }
