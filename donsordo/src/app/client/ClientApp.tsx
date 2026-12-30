@@ -636,6 +636,7 @@ function PerfilCliente({
               <option value="normal">Normal</option><option value="daltonico">Daltónico</option>
             </select>
           </label>
+          <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={() => update({})}>Aplicar accesibilidad</button>
         </div>
 
         {error ? <p className="a-auth__error" role="alert">{error}</p> : null}
