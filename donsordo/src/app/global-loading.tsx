@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 type LoadingEntry = { id: number; message: string; percentage: number | null }
 type LoadingSnapshot = LoadingEntry | null
@@ -42,14 +42,36 @@ export function finishGlobalLoading(id: number) {
 
 export function GlobalLoadingOverlay() {
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const [segundos, setSegundos] = useState(0)
+
+  useEffect(() => {
+    if (!state) {
+      setSegundos(0)
+      return
+    }
+    const inicio = Date.now()
+    setSegundos(0)
+    const timer = window.setInterval(() => {
+      setSegundos(Math.floor((Date.now() - inicio) / 1000))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [state?.id])
+
   if (!state) return null
 
   const percentage = state.percentage
   const uploading = percentage !== null
+  const mostrarPaciencia = !uploading && segundos >= 4
+
   return (
     <div className="a-global-loading" role="dialog" aria-modal="true" aria-live="polite" aria-label={state.message}>
       <div className="a-global-loading__card">
-        <img className="a-global-loading__gif" src="/loading.gif" alt="" aria-hidden="true" />
+        <img
+          className="a-global-loading__gif"
+          src={mostrarPaciencia ? '/paciencia.gif' : '/loading.gif'}
+          alt={mostrarPaciencia ? 'Muestra paciencia' : ''}
+          aria-hidden="true"
+        />
         {uploading ? (
           <>
             <strong className="a-global-loading__label">Subiendo... {percentage ?? 0}%</strong>
@@ -57,7 +79,11 @@ export function GlobalLoadingOverlay() {
               <span style={{ width: `${percentage ?? 0}%` }} />
             </div>
           </>
-        ) : <strong className="a-global-loading__label">{state.message || 'Cargando...'}</strong>}
+        ) : (
+          <strong className="a-global-loading__label">
+            {mostrarPaciencia ? 'Muestra paciencia…' : (state.message || 'Cargando...')}
+          </strong>
+        )}
       </div>
     </div>
   )
