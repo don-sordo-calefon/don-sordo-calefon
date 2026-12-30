@@ -211,6 +211,14 @@ function PerfilTecnico({ user, onVolver, onSalir }: { user: AppUser; onVolver: (
             <option value="daltonico">Daltónico</option>
           </select>
         </label>
+        <button
+          type="button"
+          className="a-btn a-btn--naranja a-btn--gigante"
+          onClick={() => update({})}
+        >
+          Aplicar accesibilidad
+        </button>
+        <p className="a-bloque__pie">Se guarda en este dispositivo.</p>
       </section>
       <button type="button" className="a-btn a-btn--fantasma a-profile-logout" onClick={onSalir}>Cerrar sesión</button>
     </main>
