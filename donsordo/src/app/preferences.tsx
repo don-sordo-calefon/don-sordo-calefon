@@ -18,9 +18,16 @@ export function loadPrefs(): Prefs {
 }
 
 export function applyPrefs(p: Prefs) {
-  const html = document.documentElement
-  html.dataset.fontSize = p.fontSize
-  html.dataset.colorMode = p.colorMode
+  const root = document.documentElement
+  const body = document.body
+  if (!body) return
+  // Tamaño: escala TODO el layout (px incluidos)
+  const scale = p.fontSize === 'muy-grande' ? 1.25 : p.fontSize === 'grande' ? 1.12 : 1
+  ;(root.style as any).zoom = scale.toString()
+  // Daltónico: filtro global real
+  body.style.filter = p.colorMode === 'daltonico' ? 'hue-rotate(180deg) saturate(1.2) contrast(1.05)' : ''
+  root.dataset.fontSize = p.fontSize
+  root.dataset.colorMode = p.colorMode
 }
 
 export function usePrefs() {
@@ -30,6 +37,7 @@ export function usePrefs() {
     const merged = { ...prefs, ...next }
     setPrefs(merged)
     try { localStorage.setItem(KEY, JSON.stringify(merged)) } catch {}
+    applyPrefs(merged) // aplica al instante
   }
   return { prefs, update }
 }
