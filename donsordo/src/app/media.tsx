@@ -18,6 +18,8 @@ function elegirMime() {
   return opciones.find((m) => MediaRecorder.isTypeSupported(m)) ?? ''
 }
 
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
 export function useGrabadora() {
   const [fase, setFase] = useState<FaseGrabacion>('inicial')
   const [error, setError] = useState('')
@@ -32,18 +34,20 @@ export function useGrabadora() {
   const timerRef = useRef<number | null>(null)
   const chunksRef = useRef<Blob[]>([])
   const camaraRef = useRef<CamaraTipo>('environment')
+  const cambiandoRef = useRef(false)
 
   const soltarCamara = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
-    if (videoRef.current) videoRef.current.srcObject = null
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
+    }
     if (timerRef.current) {
       window.clearInterval(timerRef.current)
       timerRef.current = null
     }
   }, [])
 
-  // Busca un dispositivo de cámara según el tipo (frontal o trasera)
   const buscarDispositivo = useCallback(async (tipo: CamaraTipo): Promise<string | null> => {
     try {
       const devices = await navigator.mediaDevices.enumerateDevices()
@@ -54,18 +58,15 @@ export function useGrabadora() {
         ? ['front', 'user', 'selfie', 'frontal']
         : ['back', 'rear', 'environment', 'trasera']
 
-      // Primero busca por etiqueta
       const porEtiqueta = camaras.find((c) => {
         const label = (c.label || '').toLowerCase()
         return etiquetaBuscada.some((e) => label.includes(e))
       })
       if (porEtiqueta?.deviceId) return porEtiqueta.deviceId
 
-      // Si no hay etiqueta, usa la posición: en Android la trasera suele ser la última
       if (tipo === 'environment') {
         return camaras[camaras.length - 1]?.deviceId || null
       }
-      // Para frontal, usa la primera
       return camaras[0]?.deviceId || null
     } catch {
       return null
@@ -87,13 +88,11 @@ export function useGrabadora() {
       const deviceId = await buscarDispositivo(tipoCamara)
 
       if (deviceId) {
-        // Usa el deviceId encontrado (más confiable en Android)
         stream = await navigator.mediaDevices.getUserMedia({
           video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
         })
       } else {
-        // Si no se encontró deviceId, usa facingMode con ideal (no exact)
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: tipoCamara }, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
@@ -143,22 +142,32 @@ export function useGrabadora() {
   }, [iniciarConCamara])
 
   const cambiarCamara = useCallback(async () => {
-    const nueva: CamaraTipo = camaraRef.current === 'environment' ? 'user' : 'environment'
-    camaraRef.current = nueva
-    setCamara(nueva)
+    if (cambiandoRef.current) return
+    cambiandoRef.current = true
+    try {
+      // 1. Detener grabación actual si existe
+      const rec = recRef.current
+      if (rec && rec.state === 'recording') {
+        rec.stop()
+      }
+      recRef.current = null
 
-    // Detener grabación actual si existe
-    const rec = recRef.current
-    if (rec && rec.state === 'recording') {
-      rec.stop()
+      // 2. Soltar cámara vieja
+      soltarCamara()
+
+      // 3. Esperar a que Android libere el hardware (clave para que no se cuelgue)
+      await esperar(250)
+
+      // 4. Cambiar tipo de cámara
+      const nueva: CamaraTipo = camaraRef.current === 'environment' ? 'user' : 'environment'
+      camaraRef.current = nueva
+      setCamara(nueva)
+
+      // 5. Reiniciar con la nueva cámara
+      await iniciarConCamara(nueva)
+    } finally {
+      cambiandoRef.current = false
     }
-    recRef.current = null
-
-    // Soltar la cámara actual
-    soltarCamara()
-
-    // Reiniciar con la nueva cámara
-    await iniciarConCamara(nueva)
   }, [iniciarConCamara, soltarCamara])
 
   const detener = useCallback(() => {
