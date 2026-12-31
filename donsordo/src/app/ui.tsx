@@ -203,20 +203,19 @@ export function Grabador({
         ) : null}
         <div className="a-grabador__velo" />
         <div className="a-grabador__top">
-                    <button
+          <button type="button" className="a-redondo a-redondo--cristal" onClick={onCerrar} aria-label="Cerrar cámara">
+            <IcCerrar size={22} />
+          </button>
+          <span className="a-grabador__titulo">{titulo}</span>
+          <button
             type="button"
             className="a-redondo a-redondo--cristal"
             onClick={() => void g.cambiarCamara()}
             aria-label="Cambiar cámara"
             title="Cambiar cámara"
-            style={{ marginLeft: 'auto' }}
           >
             🔄
           </button>
-          <button type="button" className="a-redondo a-redondo--cristal" onClick={onCerrar} aria-label="Cerrar cámara">
-            <IcCerrar size={22} />
-          </button>
-          <span className="a-grabador__titulo">{titulo}</span>
           <span className="a-grabador__tiempo">{g.fase === 'grabando' ? mmss(g.seg) : ''}</span>
         </div>
       </div>
