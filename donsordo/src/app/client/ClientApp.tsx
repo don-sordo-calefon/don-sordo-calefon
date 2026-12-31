@@ -124,7 +124,7 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
     try {
       const videosPayload = videos.map((v) => ({ blob: v.blob, mime: v.mime, seg: v.seg }))
       const fotosPayload = fotos.map((f) => ({ blob: f.blob, mime: f.mime }))
-      const s = await crearSolicitud(videosPayload, fotosPayload)
+      const s = await crearSolicitud(videosPayload, fotosPayload, direccionSel?.id)
       videos.forEach((v) => URL.revokeObjectURL(v.url))
       fotos.forEach((f) => URL.revokeObjectURL(f.url))
       setVideos([]); setFotos([])
