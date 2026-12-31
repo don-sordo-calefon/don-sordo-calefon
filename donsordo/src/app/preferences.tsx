@@ -21,11 +21,14 @@ export function applyPrefs(p: Prefs) {
   const root = document.documentElement
   const body = document.body
   if (!body) return
+
   const scale = p.fontSize === 'muy-grande' ? 1.25 : p.fontSize === 'grande' ? 1.12 : 1
   ;(root.style as any).zoom = scale.toString()
+
   body.style.filter = p.colorMode === 'daltonico'
     ? 'hue-rotate(180deg) saturate(1.2) contrast(1.05)'
     : ''
+
   root.dataset.fontSize = p.fontSize
   root.dataset.colorMode = p.colorMode
 }
@@ -33,6 +36,7 @@ export function applyPrefs(p: Prefs) {
 export function usePrefs() {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs())
   useEffect(() => { applyPrefs(prefs) }, [prefs])
+
   const update = (next: Partial<Prefs>) => {
     const merged = { ...prefs, ...next }
     setPrefs(merged)
