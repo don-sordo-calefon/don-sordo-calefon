@@ -124,9 +124,31 @@ export function Grabador({
         ) : (
           <video className="a-grabador__cam" ref={g.videoRef} muted playsInline />
         )}
+
+        {/* REC visible arriba a la izquierda, con ícono rojo y contador claro */}
         {g.fase === 'grabando' ? (
-          <div className="a-grabador__rec"><i /> REC {mmss(g.seg)}</div>
+          <div
+            className="a-grabador__rec"
+            style={{
+              background: 'rgba(0,0,0,0.65)',
+              color: '#fff',
+              padding: '8px 14px',
+              borderRadius: 999,
+              fontWeight: 800,
+              fontSize: 16,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              letterSpacing: 1,
+              boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
+            }}
+          >
+            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#ff2d2d', display: 'inline-block', boxShadow: '0 0 8px #ff2d2d' }} />
+            <span>REC</span>
+            <span style={{ fontWeight: 800 }}>{mmss(g.seg)}</span>
+          </div>
         ) : null}
+
         <div className="a-grabador__velo" />
         <div className="a-grabador__top">
           <button type="button" className="a-redondo a-redondo--cristal" onClick={onCerrar} aria-label="Cerrar cámara">
@@ -154,7 +176,7 @@ export function Grabador({
           >
             🔄
           </button>
-          <span className="a-grabador__tiempo">{g.fase === 'grabando' ? mmss(g.seg) : ''}</span>
+          <span className="a-grabador__tiempo" style={{ color: '#fff', fontWeight: 800, fontSize: 16 }}>{g.fase === 'grabando' ? mmss(g.seg) : ''}</span>
         </div>
       </div>
 
@@ -199,7 +221,9 @@ export function Grabador({
           </>
         ) : g.fase === 'preparado' ? (
           <>
-            <p style={{ textAlign: 'center', marginBottom: 8 }}>Cuando estés listo, toca GRABAR</p>
+            <p style={{ textAlign: 'center', marginBottom: 8, color: '#fff', fontWeight: 700 }}>
+              {duracionMinima > 0 ? `Cuando estés listo, toca GRABAR. Mínimo ${mmss(duracionMinima)}.` : 'Cuando estés listo, toca GRABAR.'}
+            </p>
             <button
               type="button"
               className="a-rec"
@@ -209,7 +233,7 @@ export function Grabador({
             >
               <span className="a-rec__cuadro" />
             </button>
-            <span className="a-grabador__pista">Preparado para grabar</span>
+            <span className="a-grabador__pista" style={{ color: '#fff' }}>Preparado para grabar</span>
           </>
         ) : g.fase === 'grabando' ? (
           <>
@@ -222,13 +246,15 @@ export function Grabador({
             >
               <span className="a-rec__cuadro" />
             </button>
-            <span className="a-grabador__pista">
-              {duracionMinima > 0 && g.seg < duracionMinima ? `Mínimo ${mmss(duracionMinima)} · ${mmss(g.seg)}` : 'Toca para terminar'}
+            <span className="a-grabador__pista" style={{ color: '#fff' }}>
+              {duracionMinima > 0 && g.seg < duracionMinima
+                ? `Mínimo ${mmss(duracionMinima)} · ${mmss(g.seg)}`
+                : 'Toca para terminar'}
             </span>
           </>
         ) : (
           <>
-            <span className="a-grabador__pista">Abriendo cámara…</span>
+            <span className="a-grabador__pista" style={{ color: '#fff' }}>Abriendo cámara…</span>
           </>
         )}
       </div>
