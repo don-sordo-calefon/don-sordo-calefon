@@ -93,7 +93,6 @@ export function useGrabadora() {
         videoRef.current.srcObject = stream
         videoRef.current.play().catch(() => {})
       }
-      // Queda en PREPARADO, no graba todavía
       setFase('preparado')
     } catch (e) {
       soltarCamara()
