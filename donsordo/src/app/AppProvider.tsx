@@ -37,7 +37,6 @@ export type AdminLog = { id: string; area: string; responsable: string; mensaje:
 export type AdminFinance = { month: string; porcentajeConfigurado: number; cantidad: number; montoTotal: number; comisionDesarrollador: number; saldoDueno: number; reserva?: number; ordenes: Array<{ id: string; cliente: string; tipo: string; solicitudId: string; monto: number; tasaBps: number; comision: number; saldoDueno: number; reserva?: number; fecha: number; pagoId: string }> }
 export type TechEarnings = { cantidad: number; bruto: number; comision: number; reserva?: number; neto: number }
 export type Recibo = { id: string; codigo: string; monto: number; tipo: string; solicitudId: string; fecha: number }
-
 export type Adjunto = { mediaId: string; kind: 'video' | 'photo'; mime: string; venceEn?: number }
 
 type Contexto = {
@@ -49,7 +48,7 @@ type Contexto = {
   perfil: ClientProfile | null
   cargando: boolean
   recargar: (silencioso?: boolean) => Promise<void>
-  crearSolicitud: (videos: Array<{ blob: Blob; mime: string; seg: number }>, fotos: Array<{ blob: Blob; mime: string }>) => Promise<Solicitud>
+  crearSolicitud: (videos: Array<{ blob: Blob; mime: string; seg: number }>, fotos: Array<{ blob: Blob; mime: string }>, addressId?: string) => Promise<Solicitud>
   responder: (id: string, blob: Blob, mime: string, duracion: number, precioReparacion: number) => Promise<void>
   decidir: (id: string, estado: Extract<Estado, 'aceptada' | 'rechazada'>) => Promise<void>
   agregarProducto: (p: { nombre: string; marca: string; precio: number; stock: number; foto: string }) => Promise<void>
@@ -120,9 +119,7 @@ async function upload(blob: Blob, purpose: 'client-video' | 'tech-video' | 'prod
     updateGlobalLoading(loadingId, 'Subiendo...', 100)
     await api(`/api/media/${encodeURIComponent(ticket.mediaId)}/complete`, { method: 'POST' }, true)
     return ticket.mediaId
-  } finally {
-    finishGlobalLoading(loadingId)
-  }
+  } finally { finishGlobalLoading(loadingId) }
 }
 
 export function AppProvider({ children, user }: { children: ReactNode; user: AppUser }) {
@@ -141,9 +138,7 @@ export function AppProvider({ children, user }: { children: ReactNode; user: App
       setRecibos(data.recibos || [])
       setTarifas(data.tarifas)
       setPerfil(data.perfil)
-    } finally {
-      setCargando(false)
-    }
+    } finally { setCargando(false) }
   }, [])
 
   useEffect(() => {
@@ -161,10 +156,7 @@ export function AppProvider({ children, user }: { children: ReactNode; user: App
   const prevNuevasRef = useRef(0)
   const prevListasRef = useRef(0)
 
-  useEffect(() => {
-    if (user.role === 'admin') return
-    void pedirPermisoNotificaciones()
-  }, [user.role])
+  useEffect(() => { if (user.role !== 'admin') void pedirPermisoNotificaciones() }, [user.role])
 
   useEffect(() => {
     if (user.role === 'admin') return
@@ -179,22 +171,21 @@ export function AppProvider({ children, user }: { children: ReactNode; user: App
   const crearSolicitud = useCallback(async (
     videos: Array<{ blob: Blob; mime: string; seg: number }>,
     fotos: Array<{ blob: Blob; mime: string }>,
+    addressId?: string,
   ) => {
     const mediaIds: string[] = []
     for (const v of videos) {
       const video = v.blob.type === v.mime ? v.blob : new Blob([v.blob], { type: v.mime })
-      const mediaId = await upload(video, 'client-video', v.seg)
-      mediaIds.push(mediaId)
+      mediaIds.push(await upload(video, 'client-video', v.seg))
     }
     const photoIds: string[] = []
     for (const f of fotos) {
       const photo = f.blob.type === f.mime ? f.blob : new Blob([f.blob], { type: f.mime })
-      const mediaId = await upload(photo, 'client-photo', 0)
-      photoIds.push(mediaId)
+      photoIds.push(await upload(photo, 'client-photo', 0))
     }
     const created = await api<{ id: string }>('/api/requests', {
       method: 'POST',
-      body: JSON.stringify({ mediaIds, photoIds }),
+      body: JSON.stringify({ mediaIds, photoIds, addressId: addressId || undefined }),
     })
     await recargar()
     return solicitudes.find((s) => s.id === created.id) || {
@@ -205,9 +196,7 @@ export function AppProvider({ children, user }: { children: ReactNode; user: App
   const responder = useCallback(async (requestId: string, blob: Blob, mime: string, duracion: number, precioReparacion: number) => {
     const video = blob.type === mime ? blob : new Blob([blob], { type: mime })
     const mediaId = await upload(video, 'tech-video', duracion)
-    await api(`/api/requests/${encodeURIComponent(requestId)}/quote`, {
-      method: 'POST', body: JSON.stringify({ mediaId, repairPrice: precioReparacion }),
-    })
+    await api(`/api/requests/${encodeURIComponent(requestId)}/quote`, { method: 'POST', body: JSON.stringify({ mediaId, repairPrice: precioReparacion }) })
     await recargar()
   }, [recargar])
 
@@ -240,19 +229,11 @@ export function AppProvider({ children, user }: { children: ReactNode; user: App
   }, [])
 
   const informe = useCallback(() => api<Informe>('/api/admin/reports'), [])
-  const checkoutReparacion = useCallback((solicitudId: string) => api<Checkout>('/api/payments/checkout', {
-    method: 'POST', body: JSON.stringify({ tipo: 'reparacion', solicitudId, origin: window.location.origin }),
-  }), [])
-  const checkoutTienda = useCallback((items: Array<{ id: string; cantidad: number }>) => api<Checkout>('/api/payments/checkout', {
-    method: 'POST', body: JSON.stringify({ tipo: 'tienda', items, origin: window.location.origin }),
-  }), [])
+  const checkoutReparacion = useCallback((solicitudId: string) => api<Checkout>('/api/payments/checkout', { method: 'POST', body: JSON.stringify({ tipo: 'reparacion', solicitudId, origin: window.location.origin }) }), [])
+  const checkoutTienda = useCallback((items: Array<{ id: string; cantidad: number }>) => api<Checkout>('/api/payments/checkout', { method: 'POST', body: JSON.stringify({ tipo: 'tienda', items, origin: window.location.origin }) }), [])
   const listarEquipo = useCallback(() => api<TeamMember[]>('/api/admin/team'), [])
-  const guardarMiembro = useCallback(async (email: string, role: TeamMember['role']) => {
-    await api('/api/admin/team', { method: 'PUT', body: JSON.stringify({ email, role }) })
-  }, [])
-  const quitarMiembro = useCallback(async (email: string) => {
-    await api('/api/admin/team', { method: 'DELETE', body: JSON.stringify({ email }) })
-  }, [])
+  const guardarMiembro = useCallback(async (email: string, role: TeamMember['role']) => { await api('/api/admin/team', { method: 'PUT', body: JSON.stringify({ email, role }) }) }, [])
+  const quitarMiembro = useCallback(async (email: string) => { await api('/api/admin/team', { method: 'DELETE', body: JSON.stringify({ email }) }) }, [])
 
   const guardarPerfil = useCallback(async (value: ClientProfile) => {
     const saved = await api<ClientProfile>('/api/profile', { method: 'PUT', body: JSON.stringify(value) })
