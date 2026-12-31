@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useGrabadora } from './media'
 import { clp, type Estado } from './types'
 import { IcCalefon, IcCerrar, IcVolver } from './icons'
+import { usePrefs } from './preferences'
 
 export function AppBar({ titulo, sub, avatar, accion }: { titulo: string; sub?: string; avatar?: string; accion?: ReactNode }) {
   return (
@@ -87,6 +88,9 @@ export function Grabador({
   onUsar: (blob: Blob, mime: string, seg: number) => void | Promise<void>
 }) {
   const g = useGrabadora()
+  const { prefs } = usePrefs()
+  const scale = prefs.fontSize === 'muy-grande' ? 1.25 : prefs.fontSize === 'grande' ? 1.12 : 1
+  const recStyle = { fontSize: `${16 * scale}px`, ...}
   const arrancado = useRef(false)
   const [url, setUrl] = useState<string | null>(null)
   const [archivoError, setArchivoError] = useState('')
@@ -122,10 +126,9 @@ export function Grabador({
         {g.fase === 'listo' && url ? (
           <video className="a-grabador__cam" src={url} controls autoPlay playsInline />
         ) : (
-          <video className="a-grabador__cam" ref={g.videoRef} muted playsInline />
+          <video className="a-grabador__cam" ref={g.videoRef} muted playsInline style={{ transform: g.camara === 'user' ? 'scaleX(-1)' : 'none' }} />
         )}
 
-        {/* REC visible arriba a la izquierda, con ícono rojo y contador claro */}
         {g.fase === 'grabando' ? (
           <div
             className="a-grabador__rec"
@@ -135,7 +138,7 @@ export function Grabador({
               padding: '8px 14px',
               borderRadius: 999,
               fontWeight: 800,
-              fontSize: 16,
+              fontSize: `${16 * scale}px`,
               display: 'flex',
               alignItems: 'center',
               gap: 10,
@@ -152,9 +155,9 @@ export function Grabador({
         <div className="a-grabador__velo" />
         <div className="a-grabador__top">
           <button type="button" className="a-redondo a-redondo--cristal" onClick={onCerrar} aria-label="Cerrar cámara">
-            <IcCerrar size={22} />
+            <IcCerrar size={22 * scale} />
           </button>
-          <span className="a-grabador__titulo">{titulo}</span>
+          <span className="a-grabador__titulo" style={{ fontSize: `${16 * scale}px` }}>{titulo}</span>
           <button
             type="button"
             onClick={() => void g.cambiarCamara()}
@@ -165,9 +168,9 @@ export function Grabador({
               color: '#fff',
               border: 'none',
               borderRadius: '50%',
-              width: 52,
-              height: 52,
-              fontSize: 24,
+              width: 52 * scale,
+              height: 52 * scale,
+              fontSize: `${24 * scale}px`,
               display: 'grid',
               placeItems: 'center',
               cursor: 'pointer',
@@ -176,11 +179,11 @@ export function Grabador({
           >
             🔄
           </button>
-          <span className="a-grabador__tiempo" style={{ color: '#fff', fontWeight: 800, fontSize: 16 }}>{g.fase === 'grabando' ? mmss(g.seg) : ''}</span>
+          <span className="a-grabador__tiempo" style={{ color: '#fff', fontWeight: 800, fontSize: `${16 * scale}px` }}>{g.fase === 'grabando' ? mmss(g.seg) : ''}</span>
         </div>
       </div>
 
-      <div className="a-grabador__panel">
+      <div className="a-grabador__panel" style={{ fontSize: `${15 * scale}px` }}>
         {g.fase === 'error' ? (
           <>
             <p className="a-grabador__error">{g.error}</p>
@@ -229,7 +232,7 @@ export function Grabador({
               className="a-rec"
               onClick={g.empezarGrabacion}
               aria-label="Empezar a grabar"
-              style={{ background: '#ff6b1a' }}
+              style={{ background: '#ff6b1a', width: 80 * scale, height: 80 * scale }}
             >
               <span className="a-rec__cuadro" />
             </button>
@@ -243,6 +246,7 @@ export function Grabador({
               onClick={g.detener}
               disabled={g.seg < duracionMinima}
               aria-label="Detener grabación"
+              style={{ width: 80 * scale, height: 80 * scale }}
             >
               <span className="a-rec__cuadro" />
             </button>
