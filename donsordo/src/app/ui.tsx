@@ -19,7 +19,7 @@ export function AppBar({
   return (
     <header className="a-bar">
       <div className="a-bar__izq">
-        {avatar ? <img className="a-bar__avatar" src={avatar} alt="" /> : null}
+        {avatar ? <img className="a-bar__avatar" src={avatar} alt="" style={{ width: 72, height: 72, borderRadius: 20, objectFit: 'cover' }} /> : null}
         <div className="a-bar__txt">
           {sub ? <span className="a-bar__sub">{sub}</span> : null}
           <h1 className="a-bar__titulo">{titulo}</h1>
