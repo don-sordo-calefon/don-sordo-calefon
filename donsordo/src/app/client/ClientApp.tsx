@@ -1,7 +1,7 @@
 import { usePrefs } from '../preferences'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useApp } from '../AppProvider'
-import type { ClientProfile } from '../AppProvider'
+import type { ClientProfile, Adjunto } from '../AppProvider'
 import { DescargaVideo, Reproductor, VencimientoVideo } from '../media'
 import { finishGlobalLoading, startGlobalLoading } from '../global-loading'
 import { clp, hace, type Solicitud } from '../types'
@@ -21,6 +21,9 @@ import {
 
 type Tab = 'inicio' | 'solicitudes' | 'tienda' | 'pagos'
 
+type VideoLocal = { blob: Blob; mime: string; seg: number; url: string }
+type FotoLocal = { blob: Blob; mime: string; url: string }
+
 export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () => void }) {
   const { solicitudes, productos, recibos, crearSolicitud, decidir, user, checkoutReparacion, checkoutTienda, perfil, guardarPerfil, cargando, consultarPago, recargar } = useApp()
   const [tab, setTabState] = useState<Tab>('inicio')
@@ -36,6 +39,12 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
   const [editarPerfil, setEditarPerfil] = useState(false)
   const [pagoRetorno, setPagoRetorno] = useState<'verificando' | 'confirmado' | 'pendiente' | null>(null)
   const aviso = useAviso()
+
+  // Adjuntos múltiples
+  const [videos, setVideos] = useState<VideoLocal[]>([])
+  const [fotos, setFotos] = useState<FotoLocal[]>([])
+  const [enviando, setEnviando] = useState(false)
+  const [errorEnvio, setErrorEnvio] = useState('')
 
   useEffect(() => {
     const orderId = new URLSearchParams(window.location.search).get('mp_order')
@@ -77,16 +86,73 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
     return () => { activo = false; if (temporizador !== undefined) window.clearTimeout(temporizador) }
   }, [consultarPago, recargar])
 
-  const abrirDetalle = (id: string) => {
-    setDetalle(id)
-    setTab('solicitudes')
+  const abrirDetalle = (id: string) => { setDetalle(id); setTab('solicitudes') }
+
+  const agregarVideo = (blob: Blob, mime: string, seg: number) => {
+    if (videos.length >= 3) {
+      aviso.mostrar('Máximo 3 videos')
+      return
+    }
+    const url = URL.createObjectURL(blob)
+    setVideos((prev) => [...prev, { blob, mime, seg, url }])
+    setGrabando(false)
+    setErrorEnvio('')
   }
 
-  const enviar = async (blob: Blob, mime: string, seg: number) => {
-    const s = await crearSolicitud(blob, mime, seg)
-    setGrabando(false)
-    aviso.mostrar('Video enviado a Don Sordo')
-    abrirDetalle(s.id)
+  const quitarVideo = (i: number) => {
+    setVideos((prev) => {
+      const copia = [...prev]
+      URL.revokeObjectURL(copia[i].url)
+      copia.splice(i, 1)
+      return copia
+    })
+  }
+
+  const agregarFoto = (file: File) => {
+    if (fotos.length >= 3) {
+      aviso.mostrar('Máximo 3 fotos')
+      return
+    }
+    const url = URL.createObjectURL(file)
+    setFotos((prev) => [...prev, { blob: file, mime: file.type || 'image/jpeg', url }])
+  }
+
+  const quitarFoto = (i: number) => {
+    setFotos((prev) => {
+      const copia = [...prev]
+      URL.revokeObjectURL(copia[i].url)
+      copia.splice(i, 1)
+      return copia
+    })
+  }
+
+  const enviarSolicitud = async () => {
+    if (videos.length === 0) {
+      setErrorEnvio('Agrega al menos 1 video')
+      return
+    }
+    if (videos.some((v) => v.seg < 60)) {
+      setErrorEnvio('Cada video debe durar al menos 1 minuto')
+      return
+    }
+    setEnviando(true)
+    setErrorEnvio('')
+    try {
+      const videosPayload = videos.map((v) => ({ blob: v.blob, mime: v.mime, seg: v.seg }))
+      const fotosPayload = fotos.map((f) => ({ blob: f.blob, mime: f.mime }))
+      const s = await crearSolicitud(videosPayload, fotosPayload)
+      // Limpiar y revocar URLs
+      videos.forEach((v) => URL.revokeObjectURL(v.url))
+      fotos.forEach((f) => URL.revokeObjectURL(f.url))
+      setVideos([])
+      setFotos([])
+      aviso.mostrar('Video enviado a Don Sordo')
+      abrirDetalle(s.id)
+    } catch (e) {
+      setErrorEnvio(e instanceof Error ? e.message : 'No se pudo enviar la solicitud')
+    } finally {
+      setEnviando(false)
+    }
   }
 
   const decidirSolicitud = async (id: string, estado: 'aceptada' | 'rechazada') => {
@@ -109,23 +175,17 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
   const nav = (
     <BottomNav
       activo={tab}
-      onIr={(id) => {
-        setDetalle(null)
-        setTab(id as Tab)
-      }}
+      onIr={(id) => { setDetalle(null); setTab(id as Tab) }}
       items={[
         { id: 'inicio', etiqueta: 'Inicio', icono: <IcInicio size={24} /> },
-        {
-          id: 'solicitudes',
-          etiqueta: 'Solicitudes',
-          icono: <IcCamara size={24} />,
-          badge: solicitudes.filter((s) => s.estado === 'respondida').length,
-        },
+        { id: 'solicitudes', etiqueta: 'Solicitudes', icono: <IcCamara size={24} />, badge: solicitudes.filter((s) => s.estado === 'respondida').length },
         { id: 'tienda', etiqueta: 'Tienda', icono: <IcTienda size={24} /> },
         { id: 'pagos', etiqueta: 'Mis pagos', icono: <span aria-hidden="true">$</span> },
       ]}
     />
   )
+
+  const mostrarCompositor = videos.length > 0 || fotos.length > 0
 
   return (
     <div className="a-app">
@@ -153,11 +213,7 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
             onPagar={pagarReparacion}
           />
         ) : (
-          <Lista
-            solicitudes={solicitudes}
-            onGrabar={() => setGrabando(true)}
-            onVer={abrirDetalle}
-          />
+          <Lista solicitudes={solicitudes} onGrabar={() => setGrabando(true)} onVer={abrirDetalle} />
         )
       ) : null}
 
@@ -170,9 +226,79 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
       </div> : null}
 
       {nav}
+
       {grabando ? (
-        <Grabador titulo="Graba el problema de tu calefón" duracionMinima={60} onCerrar={() => setGrabando(false)} onUsar={enviar} />
+        <Grabador titulo="Graba el problema de tu calefón" duracionMinima={60} onCerrar={() => setGrabando(false)} onUsar={agregarVideo} />
       ) : null}
+
+      {mostrarCompositor ? (
+        <Hoja abierta onCerrar={() => {}} titulo="Preparar solicitud">
+          <div className="a-bloque">
+            <h2 className="a-bloque__titulo"><span>🎥</span> Videos ({videos.length}/3)</h2>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+              {videos.map((v, i) => (
+                <div key={i} style={{ position: 'relative', width: 140 }}>
+                  <video src={v.url} style={{ width: '100%', borderRadius: 12 }} controls />
+                  <button
+                    type="button"
+                    onClick={() => quitarVideo(i)}
+                    style={{ position: 'absolute', top: 4, right: 4, background: '#e74c3c', color: '#fff', border: 'none', borderRadius: '50%', width: 28, height: 28, cursor: 'pointer' }}
+                    aria-label="Quitar video"
+                  >✕</button>
+                </div>
+              ))}
+            </div>
+            {videos.length < 3 ? (
+              <button type="button" className="a-btn a-btn--fantasma" onClick={() => setGrabando(true)}>
+                + Agregar otro video ({60}s mínimo)
+              </button>
+            ) : null}
+          </div>
+
+          <div className="a-bloque">
+            <h2 className="a-bloque__titulo"><span>📷</span> Fotos ({fotos.length}/3)</h2>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+              {fotos.map((f, i) => (
+                <div key={i} style={{ position: 'relative', width: 100 }}>
+                  <img src={f.url} alt="" style={{ width: '100%', borderRadius: 12 }} />
+                  <button
+                    type="button"
+                    onClick={() => quitarFoto(i)}
+                    style={{ position: 'absolute', top: 4, right: 4, background: '#e74c3c', color: '#fff', border: 'none', borderRadius: '50%', width: 24, height: 24, cursor: 'pointer' }}
+                    aria-label="Quitar foto"
+                  >✕</button>
+                </div>
+              ))}
+            </div>
+            {fotos.length < 3 ? (
+              <label className="a-btn a-btn--fantasma" style={{ cursor: 'pointer' }}>
+                + Agregar foto del daño
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) agregarFoto(f)
+                  }}
+                />
+              </label>
+            ) : null}
+          </div>
+
+          {errorEnvio ? <p className="a-auth__error" role="alert">{errorEnvio}</p> : null}
+
+          <button
+            type="button"
+            className="a-btn a-btn--naranja a-btn--gigante"
+            onClick={() => void enviarSolicitud()}
+            disabled={enviando || videos.length === 0}
+          >
+            {enviando ? 'Subiendo...' : `Enviar solicitud (${videos.length} video${videos.length === 1 ? '' : 's'}, ${fotos.length} foto${fotos.length === 1 ? '' : 's'})`}
+          </button>
+        </Hoja>
+      ) : null}
+
       {editarPerfil ? <Hoja abierta onCerrar={() => setEditarPerfil(false)} titulo="Mi perfil"><PerfilCliente inicial={perfil} compacta guardar={async (value) => { await guardarPerfil(value); setEditarPerfil(false); aviso.mostrar('Perfil actualizado') }} /></Hoja> : null}
       {aviso.nodo}
     </div>
@@ -182,15 +308,7 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
 /* ---------------- Inicio ---------------- */
 
 function Inicio({
-  solicitudes,
-  onGrabar,
-  onVer,
-  onIr,
-  onRol,
-  onSalir,
-  onPerfil,
-  nombre,
-  esAdmin,
+  solicitudes, onGrabar, onVer, onIr, onRol, onSalir, onPerfil, nombre, esAdmin,
 }: {
   solicitudes: Solicitud[]
   onGrabar: () => void
@@ -221,9 +339,7 @@ function Inicio({
         <section className="a-hero">
           <span className="a-hero__sello">100% visual</span>
           <div className="a-hero__fila">
-            <h2 className="a-hero__titulo">
-              Graba el problema <em>de tu calefón</em>
-            </h2>
+            <h2 className="a-hero__titulo">Graba el problema <em>de tu calefón</em></h2>
             <div className="a-hero__arte" aria-hidden="true">
               <span className="a-hero__burbuja a-hero__burbuja--1" />
               <span className="a-hero__burbuja a-hero__burbuja--2" />
@@ -239,9 +355,7 @@ function Inicio({
           </div>
           <p className="a-hero__texto">Sin llamadas, sin audios. Solo un video.</p>
           <button type="button" className="a-cta" onClick={onGrabar}>
-            <span className="a-cta__ico">
-              <IcCamara size={30} />
-            </span>
+            <span className="a-cta__ico"><IcCamara size={30} /></span>
             <span className="a-cta__txt">
               <b>GRABAR PROBLEMA</b>
               <small>Video de mínimo 1 minuto</small>
@@ -252,9 +366,7 @@ function Inicio({
 
         {ultima ? (
           <button type="button" className="a-ultima" onClick={() => onVer(ultima.id)}>
-            <span className="a-ultima__ico">
-              {ultima.estado === 'respondida' ? <IcPlay size={22} /> : <IcCamara size={22} />}
-            </span>
+            <span className="a-ultima__ico">{ultima.estado === 'respondida' ? <IcPlay size={22} /> : <IcCamara size={22} />}</span>
             <span className="a-ultima__txt">
               <span className="a-ultima__lbl">Tu última solicitud · {hace(ultima.creadaEn)}</span>
               <b>
@@ -270,38 +382,24 @@ function Inicio({
 
         <div className="a-accesos">
           <button type="button" className="a-acceso" onClick={() => onIr('solicitudes')}>
-            <span className="a-acceso__ico">
-              <IcBandeja size={26} />
-              {pendientes > 0 ? <i className="a-acceso__punto">{pendientes}</i> : null}
-            </span>
+            <span className="a-acceso__ico"><IcBandeja size={26} />{pendientes > 0 ? <i className="a-acceso__punto">{pendientes}</i> : null}</span>
             <b>Mis solicitudes</b>
             <small>{solicitudes.length} en total</small>
           </button>
           <button type="button" className="a-acceso" onClick={() => onIr('tienda')}>
-            <span className="a-acceso__ico a-acceso__ico--naranja">
-              <IcTienda size={26} />
-            </span>
+            <span className="a-acceso__ico a-acceso__ico--naranja"><IcTienda size={26} /></span>
             <b>Tienda de repuestos</b>
             <small>Envío a todo Chile</small>
           </button>
         </div>
-
       </main>
     </>
   )
 }
 
-/* ---------------- Lista de solicitudes ---------------- */
+/* ---------------- Lista ---------------- */
 
-function Lista({
-  solicitudes,
-  onGrabar,
-  onVer,
-}: {
-  solicitudes: Solicitud[]
-  onGrabar: () => void
-  onVer: (id: string) => void
-}) {
+function Lista({ solicitudes, onGrabar, onVer }: { solicitudes: Solicitud[]; onGrabar: () => void; onVer: (id: string) => void }) {
   return (
     <>
       <AppBar sub="Historial" titulo="Mis solicitudes" />
@@ -309,33 +407,24 @@ function Lista({
         {solicitudes.length === 0 ? (
           <>
             <Vacio titulo="Aún no grabas tu problema" texto="Graba un video corto mostrando el calefón y Don Sordo lo revisa." />
-            <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={onGrabar}>
-              <IcCamara size={24} /> GRABAR PROBLEMA
-            </button>
+            <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={onGrabar}><IcCamara size={24} /> GRABAR PROBLEMA</button>
           </>
         ) : (
           <div className="a-lista">
             {solicitudes.map((s) => (
               <button key={s.id} type="button" className="a-sol" onClick={() => onVer(s.id)}>
-                <span className="a-sol__miniatura">
-                  <IcPlay size={20} />
-                </span>
+                <span className="a-sol__miniatura"><IcPlay size={20} /></span>
                 <span className="a-sol__cuerpo">
                   <span className="a-sol__top">
                     <b>Solicitud #{s.id.slice(-4).toUpperCase()}</b>
                     <ChipEstado estado={s.estado} />
                   </span>
-                  <small>
-                    {hace(s.creadaEn)}
-                    {s.precio ? ` · ${clp(s.precio)}` : ' · esperando respuesta'}
-                  </small>
+                  <small>{hace(s.creadaEn)}{s.precio ? ` · ${clp(s.precio)}` : ' · esperando respuesta'}</small>
                 </span>
                 <IcFlecha size={20} />
               </button>
             ))}
-            <button type="button" className="a-btn a-btn--naranja" onClick={onGrabar}>
-              <IcCamara size={22} /> Grabar otro problema
-            </button>
+            <button type="button" className="a-btn a-btn--naranja" onClick={onGrabar}><IcCamara size={22} /> Grabar otro problema</button>
           </div>
         )}
       </main>
@@ -346,13 +435,9 @@ function Lista({
 /* ---------------- Detalle ---------------- */
 
 function Detalle({
-  solicitud,
-  onVolver,
-  onGrabar,
-  onDecidir,
-  onPagar,
+  solicitud, onVolver, onGrabar, onDecidir, onPagar,
 }: {
-  solicitud?: Solicitud
+  solicitud?: Solicitud & { adjuntos?: Adjunto[] }
   onVolver: () => void
   onGrabar: () => void
   onDecidir: (id: string, estado: 'aceptada' | 'rechazada') => void
@@ -362,28 +447,19 @@ function Detalle({
 
   useEffect(() => {
     if (!solicitud) return
-    try {
-      setEfectivo(localStorage.getItem(`cash_${solicitud.id}`) === '1')
-    } catch {}
+    try { setEfectivo(localStorage.getItem(`cash_${solicitud.id}`) === '1') } catch {}
   }, [solicitud?.id])
 
   if (!solicitud) {
-    return (
-      <main className="a-main">
-        <Volver onIr={onVolver} />
-        <Vacio titulo="Solicitud no encontrada" texto="Vuelve al historial para ver tus videos." />
-      </main>
-    )
+    return (<main className="a-main"><Volver onIr={onVolver} /><Vacio titulo="Solicitud no encontrada" texto="Vuelve al historial para ver tus videos." /></main>)
   }
 
-  const pagarEfectivo = () => {
-    try { localStorage.setItem(`cash_${solicitud.id}`, '1') } catch {}
-    setEfectivo(true)
-  }
-  const cambiarAMercadoPago = () => {
-    try { localStorage.removeItem(`cash_${solicitud.id}`) } catch {}
-    setEfectivo(false)
-  }
+  const pagarEfectivo = () => { try { localStorage.setItem(`cash_${solicitud.id}`, '1') } catch {}; setEfectivo(true) }
+  const cambiarAMercadoPago = () => { try { localStorage.removeItem(`cash_${solicitud.id}`) } catch {}; setEfectivo(false) }
+
+  const adjuntos = (solicitud.adjuntos || []) as Adjunto[]
+  const adjVideos = adjuntos.filter((a) => a.kind === 'video')
+  const adjFotos = adjuntos.filter((a) => a.kind === 'photo')
 
   return (
     <>
@@ -392,24 +468,39 @@ function Detalle({
         <Volver onIr={onVolver} />
 
         <section className="a-bloque">
-          <h2 className="a-bloque__titulo">
-            <span>1</span> Tu video
-          </h2>
+          <h2 className="a-bloque__titulo"><span>1</span> Tu video</h2>
           <Reproductor videoId={solicitud.videoCliente} />
           <VencimientoVideo venceEn={solicitud.videoVenceEn} />
           <DescargaVideo videoId={solicitud.videoCliente} />
-          <p className="a-bloque__pie">
-            Enviado {hace(solicitud.creadaEn)} · <ChipEstado estado={solicitud.estado} />
-          </p>
+          <p className="a-bloque__pie">Enviado {hace(solicitud.creadaEn)} · <ChipEstado estado={solicitud.estado} /></p>
         </section>
+
+        {adjVideos.length > 1 ? (
+          <section className="a-bloque">
+            <h2 className="a-bloque__titulo"><span>🎥</span> Videos adicionales ({adjVideos.length - 1})</h2>
+            {adjVideos.slice(1).map((a, i) => (
+              <div key={a.mediaId} style={{ marginBottom: 14 }}>
+                <p className="a-bloque__pie">Video {i + 2}</p>
+                <Reproductor videoId={a.mediaId} />
+              </div>
+            ))}
+          </section>
+        ) : null}
+
+        {adjFotos.length > 0 ? (
+          <section className="a-bloque">
+            <h2 className="a-bloque__titulo"><span>📷</span> Fotos del daño ({adjFotos.length})</h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10 }}>
+              {adjFotos.map((f) => (
+                <FotoAdjunta key={f.mediaId} mediaId={f.mediaId} />
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {solicitud.estado === 'enviada' ? (
           <section className="a-espera">
-            <div className="a-espera__puntos">
-              <i />
-              <i />
-              <i />
-            </div>
+            <div className="a-espera__puntos"><i /><i /><i /></div>
             <b>Don Sordo está revisando tu video</b>
             <p>Te avisaremos aquí mismo cuando mande su diagnóstico en señas.</p>
           </section>
@@ -417,9 +508,7 @@ function Detalle({
 
         {solicitud.videoTecnico ? (
           <section className="a-bloque">
-            <h2 className="a-bloque__titulo">
-              <span>2</span> Respuesta de Don Sordo
-            </h2>
+            <h2 className="a-bloque__titulo"><span>2</span> Respuesta de Don Sordo</h2>
             <Reproductor videoId={solicitud.videoTecnico} />
             <VencimientoVideo venceEn={solicitud.respuestaVenceEn} />
             <DescargaVideo videoId={solicitud.videoTecnico} />
@@ -432,31 +521,11 @@ function Detalle({
             <span className="a-cotizacion__lbl">Presupuesto final</span>
             <strong className="a-cotizacion__num">{clp(solicitud.precio)}</strong>
             <span className="a-cotizacion__nota">Domicilio {clp(solicitud.visitaDomicilio ?? 0)} · reparación {clp(solicitud.precioReparacion ?? solicitud.precio)}</span>
-            {['respondida', 'aceptada'].includes(solicitud.estado) ? <section className="a-bloque a-payment-split" aria-label="Desglose referencial del presupuesto">
-              <h2 className="a-bloque__titulo"><span>$</span> Desglose referencial</h2>
-              <div className="a-admin-linea"><span>Total bruto del presupuesto</span><strong>{clp(solicitud.precio)}</strong></div>
-              <div className="a-admin-linea"><span>Comisión desarrollador · 10% configurable</span><strong>− {clp(Math.round(solicitud.precio * 0.1))}</strong></div>
-              <div className="a-admin-linea"><span>Reserva de impuestos / permisos</span><strong>No calculada</strong></div>
-              <div className="a-admin-linea"><span>Resto para dueño / técnico, antes de reserva</span><strong>{clp(solicitud.precio - Math.round(solicitud.precio * 0.1))}</strong></div>
-              <p className="a-bloque__pie">Estimación informativa basada en el 10% solicitado. No representa ni garantiza cómo Mercado Pago liquida o distribuye fondos; la reserva requiere configuración contable.</p>
-            </section> : null}
 
             {solicitud.estado === 'respondida' ? (
               <div className="a-decision">
-                <button
-                  type="button"
-                  className="a-decision__btn a-decision__btn--si"
-                  onClick={() => onDecidir(solicitud.id, 'aceptada')}
-                >
-                  <IcCheck size={30} /> ACEPTAR
-                </button>
-                <button
-                  type="button"
-                  className="a-decision__btn a-decision__btn--no"
-                  onClick={() => onDecidir(solicitud.id, 'rechazada')}
-                >
-                  <IcCerrarSimple /> RECHAZAR
-                </button>
+                <button type="button" className="a-decision__btn a-decision__btn--si" onClick={() => onDecidir(solicitud.id, 'aceptada')}><IcCheck size={30} /> ACEPTAR</button>
+                <button type="button" className="a-decision__btn a-decision__btn--no" onClick={() => onDecidir(solicitud.id, 'rechazada')}><IcCerrarSimple /> RECHAZAR</button>
               </div>
             ) : null}
 
@@ -467,34 +536,13 @@ function Detalle({
                 {efectivo ? (
                   <>
                     <span>Pagas en efectivo al técnico</span>
-                    <p style={{ fontSize: 12, opacity: 0.75, textAlign: 'center', margin: '4px 8px 10px' }}>
-                      Don Sordo coordinará la visita. Recibirás el pago en efectivo al llegar.
-                    </p>
-                    <button
-                      type="button"
-                      className="a-btn a-btn--fantasma"
-                      onClick={cambiarAMercadoPago}
-                    >
-                      Cambiar a Mercado Pago
-                    </button>
+                    <button type="button" className="a-btn a-btn--fantasma" onClick={cambiarAMercadoPago}>Cambiar a Mercado Pago</button>
                   </>
                 ) : (
                   <>
                     <span>Elige cómo pagar</span>
-                    <button
-                      type="button"
-                      className="a-btn a-btn--naranja a-btn--gigante"
-                      onClick={pagarEfectivo}
-                    >
-                      PAGAR EN EFECTIVO AL TÉCNICO
-                    </button>
-                    <button
-                      type="button"
-                      className="a-btn a-btn--fantasma a-btn--gigante"
-                      onClick={() => onPagar(solicitud.id)}
-                    >
-                      PAGAR CON MERCADO PAGO
-                    </button>
+                    <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={pagarEfectivo}>PAGAR EN EFECTIVO AL TÉCNICO</button>
+                    <button type="button" className="a-btn a-btn--fantasma a-btn--gigante" onClick={() => onPagar(solicitud.id)}>PAGAR CON MERCADO PAGO</button>
                   </>
                 )}
               </div>
@@ -513,9 +561,7 @@ function Detalle({
                 <IcCerrarSimple />
                 <b>Presupuesto rechazado</b>
                 <span>Puedes grabar un video nuevo cuando quieras.</span>
-                <button type="button" className="a-btn a-btn--fantasma" onClick={onGrabar}>
-                  <IcCamara size={20} /> Grabar otro video
-                </button>
+                <button type="button" className="a-btn a-btn--fantasma" onClick={onGrabar}><IcCamara size={20} /> Grabar otro video</button>
               </div>
             ) : null}
           </section>
@@ -525,18 +571,35 @@ function Detalle({
   )
 }
 
-function IcCerrarSimple() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-      <path d="M6 6l12 12M18 6 6 18" />
-    </svg>
-  )
+function FotoAdjunta({ mediaId }: { mediaId: string }) {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    let vivo = true
+    void (async () => {
+      try {
+        const r = await fetch(`/api/media/${encodeURIComponent(mediaId)}/url`, {
+          headers: { Authorization: `Bearer ${(await import('../supabase')).getAccessToken?.() || ''}` },
+        })
+        if (r.ok) {
+          const j = await r.json()
+          if (vivo) setUrl(j.url)
+        }
+      } catch {}
+    })()
+    return () => { vivo = false }
+  }, [mediaId])
+  if (!url) return <div style={{ aspectRatio: '1 / 1', background: '#eee', borderRadius: 12 }} />
+  return <img src={url} alt="" style={{ width: '100%', borderRadius: 12, objectFit: 'cover' }} />
 }
 
+function IcCerrarSimple() {
+  return (<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>)
+}
+
+/* ---------------- PerfilCliente ---------------- */
+
 function PerfilCliente({
-  inicial,
-  guardar,
-  compacta = false,
+  inicial, guardar, compacta = false,
 }: {
   inicial: ClientProfile | null
   guardar: (value: ClientProfile) => Promise<void>
@@ -549,9 +612,7 @@ function PerfilCliente({
   const [banos, setBanos] = useState(inicial?.banos === '' || inicial?.banos === undefined ? '' : String(inicial.banos))
   const [llaves, setLlaves] = useState(inicial?.llavesAguaCaliente === '' || inicial?.llavesAguaCaliente === undefined ? '' : String(inicial.llavesAguaCaliente))
   const [ubicacion, setUbicacion] = useState<{ lat: number; lng: number } | null>(
-    inicial?.latitude != null && inicial?.longitude != null
-      ? { lat: inicial.latitude, lng: inicial.longitude }
-      : null
+    inicial?.latitude != null && inicial?.longitude != null ? { lat: inicial.latitude, lng: inicial.longitude } : null
   )
   const [ubicacionError, setUbicacionError] = useState('')
   const [buscandoUbicacion, setBuscandoUbicacion] = useState(false)
@@ -560,16 +621,10 @@ function PerfilCliente({
 
   const usarUbicacion = () => {
     setUbicacionError('')
-    if (!navigator.geolocation) {
-      setUbicacionError('Tu navegador no soporta ubicación')
-      return
-    }
+    if (!navigator.geolocation) { setUbicacionError('Tu navegador no soporta ubicación'); return }
     setBuscandoUbicacion(true)
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setUbicacion({ lat: pos.coords.latitude, lng: pos.coords.longitude })
-        setBuscandoUbicacion(false)
-      },
+      (pos) => { setUbicacion({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setBuscandoUbicacion(false) },
       (err) => {
         setBuscandoUbicacion(false)
         if (err.code === 1) setUbicacionError('Permiso denegado. Activa la ubicación en el navegador.')
@@ -581,8 +636,7 @@ function PerfilCliente({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    setGuardando(true)
-    setError('')
+    setGuardando(true); setError('')
     try {
       await guardar({
         rut, nombres, domicilio,
@@ -594,6 +648,7 @@ function PerfilCliente({
       setError(reason instanceof Error ? reason.message : 'No se pudo guardar el perfil')
     } finally { setGuardando(false) }
   }
+
   return (
     <main className={`a-main ${compacta ? 'a-profile-main--compact' : ''}`}>
       {!compacta ? <AppBar sub="Datos del domicilio" titulo="Completa tu perfil" /> : null}
@@ -612,14 +667,10 @@ function PerfilCliente({
           {ubicacion ? (
             <>
               <p className="a-bloque__pie">✓ Ubicación guardada: {ubicacion.lat.toFixed(5)}, {ubicacion.lng.toFixed(5)}</p>
-              <button type="button" className="a-btn a-btn--fantasma" onClick={usarUbicacion} disabled={buscandoUbicacion}>
-                {buscandoUbicacion ? 'Buscando…' : 'Actualizar ubicación'}
-              </button>
+              <button type="button" className="a-btn a-btn--fantasma" onClick={usarUbicacion} disabled={buscandoUbicacion}>{buscandoUbicacion ? 'Buscando…' : 'Actualizar ubicación'}</button>
             </>
           ) : (
-            <button type="button" className="a-btn a-btn--naranja" onClick={usarUbicacion} disabled={buscandoUbicacion}>
-              {buscandoUbicacion ? 'Buscando…' : '📍 Usar mi ubicación actual'}
-            </button>
+            <button type="button" className="a-btn a-btn--naranja" onClick={usarUbicacion} disabled={buscandoUbicacion}>{buscandoUbicacion ? 'Buscando…' : '📍 Usar mi ubicación actual'}</button>
           )}
           {ubicacionError ? <p className="a-auth__error" role="alert">{ubicacionError}</p> : null}
         </div>
@@ -634,6 +685,11 @@ function PerfilCliente({
           <label className="a-form__campo"><span>Modo daltónico</span>
             <select value={prefs.colorMode} onChange={(e) => update({ colorMode: e.target.value as any })}>
               <option value="normal">Normal</option><option value="daltonico">Daltónico</option>
+            </select>
+          </label>
+          <label className="a-form__campo"><span>Apariencia</span>
+            <select value={prefs.appearance} onChange={(e) => update({ appearance: e.target.value as any })}>
+              <option value="normal">Original</option><option value="glass">Glassmorfismo</option><option value="contrast">Alto contraste</option>
             </select>
           </label>
           <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={() => update({})}>Aplicar accesibilidad</button>
@@ -663,10 +719,7 @@ function PagosCliente({ recibos }: { recibos: ReturnType<typeof useApp>['recibos
 /* ---------------- Tienda ---------------- */
 
 function Tienda({
-  productos,
-  recibos,
-  onAviso,
-  onCheckout,
+  productos, recibos, onAviso, onCheckout,
 }: {
   productos: ReturnType<typeof useApp>['productos']
   recibos: ReturnType<typeof useApp>['recibos']
@@ -676,13 +729,7 @@ function Tienda({
   const [carrito, setCarrito] = useState<Record<string, number>>({})
   const [abierto, setAbierto] = useState(false)
 
-  const items = useMemo(
-    () =>
-      productos
-        .filter((p) => carrito[p.id])
-        .map((p) => ({ ...p, cantidad: carrito[p.id] })),
-    [productos, carrito],
-  )
+  const items = useMemo(() => productos.filter((p) => carrito[p.id]).map((p) => ({ ...p, cantidad: carrito[p.id] })), [productos, carrito])
   const unidades = items.reduce((a, i) => a + i.cantidad, 0)
   const total = items.reduce((a, i) => a + i.precio * i.cantidad, 0)
 
@@ -694,20 +741,13 @@ function Tienda({
 
   return (
     <>
-      <AppBar
-        sub="Repuestos originales"
-        titulo="Tienda"
-        accion={
-          <button type="button" className="a-carrito-btn" onClick={() => setAbierto(true)} aria-label="Ver carrito">
-            <IcCarrito size={24} />
-            {unidades > 0 ? <i>{unidades}</i> : null}
-          </button>
-        }
-      />
+      <AppBar sub="Repuestos originales" titulo="Tienda" accion={
+        <button type="button" className="a-carrito-btn" onClick={() => setAbierto(true)} aria-label="Ver carrito">
+          <IcCarrito size={24} />{unidades > 0 ? <i>{unidades}</i> : null}
+        </button>
+      } />
       <main className="a-main a-main--tienda">
-        {productos.length === 0 ? (
-          <Vacio titulo="Tienda vacía" texto="Don Sordo todavía no publica repuestos." />
-        ) : (
+        {productos.length === 0 ? <Vacio titulo="Tienda vacía" texto="Don Sordo todavía no publica repuestos." /> : (
           <div className="a-productos">
             {productos.map((p) => (
               <article key={p.id} className="a-producto">
@@ -720,9 +760,7 @@ function Tienda({
                   <small>{p.marca || 'Marca por confirmar'} · {p.stock > 0 ? `${p.stock} disponibles` : 'Agotado'}</small>
                   <div className="a-producto__fila">
                     <strong>{clp(p.precio)}</strong>
-                    <button type="button" className="a-mas" disabled={p.stock <= 0 || (carrito[p.id] || 0) >= p.stock} onClick={() => sumar(p.id)} aria-label={`Agregar ${p.nombre}`}>
-                      <IcMas size={22} />
-                    </button>
+                    <button type="button" className="a-mas" disabled={p.stock <= 0 || (carrito[p.id] || 0) >= p.stock} onClick={() => sumar(p.id)} aria-label={`Agregar ${p.nombre}`}><IcMas size={22} /></button>
                   </div>
                 </div>
               </article>
@@ -734,56 +772,31 @@ function Tienda({
       {unidades > 0 ? (
         <button type="button" className="a-barra-carro" onClick={() => setAbierto(true)}>
           <span className="a-barra-carro__num">{unidades}</span>
-          <span className="a-barra-carro__txt">
-            <small>Total</small>
-            <b>{clp(total)}</b>
-          </span>
+          <span className="a-barra-carro__txt"><small>Total</small><b>{clp(total)}</b></span>
           <span className="a-barra-carro__cta">Ver carrito</span>
         </button>
       ) : null}
 
       <Hoja abierta={abierto} onCerrar={() => setAbierto(false)} titulo="Tu carrito">
-        {items.length === 0 ? (
-          <p className="a-hoja__vacio">Todavía no agregas repuestos.</p>
-        ) : (
+        {items.length === 0 ? <p className="a-hoja__vacio">Todavía no agregas repuestos.</p> : (
           <>
             <ul className="a-carro-lista">
               {items.map((i) => (
                 <li key={i.id}>
                   <img src={i.foto} alt="" />
-                  <span>
-                    <b>{i.nombre}</b>
-                    <small>
-                      {i.cantidad} × {clp(i.precio)}
-                    </small>
-                  </span>
+                  <span><b>{i.nombre}</b><small>{i.cantidad} × {clp(i.precio)}</small></span>
                   <strong>{clp(i.cantidad * i.precio)}</strong>
                 </li>
               ))}
             </ul>
-            <div className="a-carro-total">
-              <span>Total</span>
-              <strong>{clp(total)}</strong>
-            </div>
-            <section className="a-payment-split" aria-label="Desglose referencial del pedido">
-              <div className="a-admin-linea"><span>Comisión desarrollador · 10% configurable</span><strong>{clp(Math.round(total * 0.1))}</strong></div>
-              <div className="a-admin-linea"><span>Resto estimado para dueño / técnico</span><strong>{clp(total - Math.round(total * 0.1))}</strong></div>
-              <p className="a-bloque__pie">Desglose informativo, no es una confirmación de la liquidación de Mercado Pago. Reserva de impuestos / permisos no calculada.</p>
-            </section>
-            <button
-              type="button"
-              className="a-btn a-btn--naranja a-btn--gigante"
-              onClick={async () => {
-                try { await onCheckout(items.map((item) => ({ id: item.id, cantidad: item.cantidad }))) }
-                catch (error) { onAviso(error instanceof Error ? error.message : 'No se pudo iniciar el pago') }
-              }}
-            >
-              Enviar pedido a Don Sordo
-            </button>
+            <div className="a-carro-total"><span>Total</span><strong>{clp(total)}</strong></div>
+            <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={async () => {
+              try { await onCheckout(items.map((item) => ({ id: item.id, cantidad: item.cantidad }))) }
+              catch (error) { onAviso(error instanceof Error ? error.message : 'No se pudo iniciar el pago') }
+            }}>Enviar pedido a Don Sordo</button>
           </>
         )}
       </Hoja>
-      {recibos.length ? <section className="a-main a-bloque a-receipts"><h2 className="a-bloque__titulo"><span>$</span> Comprobantes PDF</h2><p className="a-bloque__pie">Comprobante simplificado de pago. No es boleta tributaria SII.</p>{recibos.map((r) => <a className="a-receipt-link" key={r.id} href={`/api/receipts/${encodeURIComponent(r.id)}.pdf`}><span>{r.codigo} · {clp(r.monto)}</span><b>Descargar PDF</b></a>)}</section> : null}
     </>
   )
 }
