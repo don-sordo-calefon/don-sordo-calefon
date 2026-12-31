@@ -30,7 +30,6 @@ export type Informe = {
   pagos: { total: number; autorizados: number; pendientes: number; fallidos: number; ingresos: number }
   recientes: Array<{ id: string; cliente: string; estado: string; total: number; fecha: number }>
 }
-
 export type Checkout = { url: string; preferenceId: string }
 export type AdminMedia = { id: string; tipo: string; duracion: number; creadoEn: number; venceEn: number; descargadoEn: number | null; solicitudId: string; cliente: string }
 export type AdminPayment = { id: string; comprobanteId: string; tipo: string; solicitudId: string; monto: number; estado: string; referencia: string; creadoEn: number; pagadoEn: number | null; cliente: string }
@@ -38,6 +37,8 @@ export type AdminLog = { id: string; area: string; responsable: string; mensaje:
 export type AdminFinance = { month: string; porcentajeConfigurado: number; cantidad: number; montoTotal: number; comisionDesarrollador: number; saldoDueno: number; reserva?: number; ordenes: Array<{ id: string; cliente: string; tipo: string; solicitudId: string; monto: number; tasaBps: number; comision: number; saldoDueno: number; reserva?: number; fecha: number; pagoId: string }> }
 export type TechEarnings = { cantidad: number; bruto: number; comision: number; reserva?: number; neto: number }
 export type Recibo = { id: string; codigo: string; monto: number; tipo: string; solicitudId: string; fecha: number }
+
+export type Adjunto = { mediaId: string; kind: 'video' | 'photo'; mime: string; venceEn?: number }
 
 type Contexto = {
   user: AppUser
@@ -48,7 +49,7 @@ type Contexto = {
   perfil: ClientProfile | null
   cargando: boolean
   recargar: (silencioso?: boolean) => Promise<void>
-  crearSolicitud: (blob: Blob, mime: string, duracion: number) => Promise<Solicitud>
+  crearSolicitud: (videos: Array<{ blob: Blob; mime: string; seg: number }>, fotos: Array<{ blob: Blob; mime: string }>) => Promise<Solicitud>
   responder: (id: string, blob: Blob, mime: string, duracion: number, precioReparacion: number) => Promise<void>
   decidir: (id: string, estado: Extract<Estado, 'aceptada' | 'rechazada'>) => Promise<void>
   agregarProducto: (p: { nombre: string; marca: string; precio: number; stock: number; foto: string }) => Promise<void>
@@ -105,9 +106,10 @@ function putWithProgress(url: string, contentType: string, blob: Blob, onProgres
   })
 }
 
-async function upload(blob: Blob, purpose: 'client-video' | 'tech-video' | 'product-image', duration: number) {
-  if (blob.size > (purpose === 'product-image' ? 8 : 28) * 1024 * 1024) throw new Error('El archivo supera el máximo permitido')
-  const mime = blob.type || (purpose === 'product-image' ? 'image/jpeg' : 'video/webm')
+async function upload(blob: Blob, purpose: 'client-video' | 'tech-video' | 'product-image' | 'client-photo', duration: number) {
+  const maxMB = purpose === 'product-image' || purpose === 'client-photo' ? 8 : 28
+  if (blob.size > maxMB * 1024 * 1024) throw new Error('El archivo supera el máximo permitido')
+  const mime = blob.type || (purpose === 'product-image' || purpose === 'client-photo' ? 'image/jpeg' : 'video/webm')
   const loadingId = startGlobalLoading('Preparando la subida...')
   try {
     const ticket = await api<{ mediaId: string; putUrl: string; contentType: string }>('/api/media/ticket', {
@@ -133,8 +135,8 @@ export function AppProvider({ children, user }: { children: ReactNode; user: App
 
   const recargar = useCallback(async (silencioso = false) => {
     try {
-      const data = await api<{ solicitudes: Solicitud[]; productos: Producto[]; recibos: Recibo[]; tarifas: Tarifas; perfil: ClientProfile | null }>('/api/data', undefined, silencioso)
-      setSolicitudes(data.solicitudes)
+      const data = await api<{ solicitudes: (Solicitud & { adjuntos?: Adjunto[] })[]; productos: Producto[]; recibos: Recibo[]; tarifas: Tarifas; perfil: ClientProfile | null }>('/api/data', undefined, silencioso)
+      setSolicitudes(data.solicitudes as any)
       setProductos(data.productos)
       setRecibos(data.recibos || [])
       setTarifas(data.tarifas)
@@ -156,7 +158,6 @@ export function AppProvider({ children, user }: { children: ReactNode; user: App
     return () => { live = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', focus) }
   }, [recargar])
 
-  /* ---------- NOTIFICACIONES (solo técnico y cliente) ---------- */
   const prevNuevasRef = useRef(0)
   const prevListasRef = useRef(0)
 
@@ -169,23 +170,35 @@ export function AppProvider({ children, user }: { children: ReactNode; user: App
     if (user.role === 'admin') return
     const nuevas = solicitudes.filter((s) => s.estado === 'enviada').length
     const listas = solicitudes.filter((s) => s.estado === 'respondida').length
-    if (user.role === 'tecnico' && nuevas > prevNuevasRef.current) {
-      notificar('Don Sordo Calefón', 'Tienes una solicitud nueva')
-    }
-    if (user.role === 'cliente' && listas > prevListasRef.current) {
-      notificar('Don Sordo Calefón', 'Tienes una cotización lista')
-    }
+    if (user.role === 'tecnico' && nuevas > prevNuevasRef.current) notificar('Don Sordo Calefón', 'Tienes una solicitud nueva')
+    if (user.role === 'cliente' && listas > prevListasRef.current) notificar('Don Sordo Calefón', 'Tienes una cotización lista')
     prevNuevasRef.current = nuevas
     prevListasRef.current = listas
   }, [solicitudes, user.role])
 
-  const crearSolicitud = useCallback(async (blob: Blob, mime: string, duracion: number) => {
-    const video = blob.type === mime ? blob : new Blob([blob], { type: mime })
-    const mediaId = await upload(video, 'client-video', duracion)
-    const created = await api<{ id: string }>('/api/requests', { method: 'POST', body: JSON.stringify({ mediaId }) })
+  const crearSolicitud = useCallback(async (
+    videos: Array<{ blob: Blob; mime: string; seg: number }>,
+    fotos: Array<{ blob: Blob; mime: string }>,
+  ) => {
+    const mediaIds: string[] = []
+    for (const v of videos) {
+      const video = v.blob.type === v.mime ? v.blob : new Blob([v.blob], { type: v.mime })
+      const mediaId = await upload(video, 'client-video', v.seg)
+      mediaIds.push(mediaId)
+    }
+    const photoIds: string[] = []
+    for (const f of fotos) {
+      const photo = f.blob.type === f.mime ? f.blob : new Blob([f.blob], { type: f.mime })
+      const mediaId = await upload(photo, 'client-photo', 0)
+      photoIds.push(mediaId)
+    }
+    const created = await api<{ id: string }>('/api/requests', {
+      method: 'POST',
+      body: JSON.stringify({ mediaIds, photoIds }),
+    })
     await recargar()
     return solicitudes.find((s) => s.id === created.id) || {
-      id: created.id, clienteId: user.openId, clienteNombre: user.name, creadaEn: Date.now(), estado: 'enviada', videoCliente: mediaId,
+      id: created.id, clienteId: user.openId, clienteNombre: user.name, creadaEn: Date.now(), estado: 'enviada', videoCliente: mediaIds[0],
     } as Solicitud
   }, [recargar, solicitudes, user.openId, user.name])
 
