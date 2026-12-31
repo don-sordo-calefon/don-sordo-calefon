@@ -3,19 +3,7 @@ import { useGrabadora } from './media'
 import { clp, type Estado } from './types'
 import { IcCalefon, IcCerrar, IcVolver } from './icons'
 
-/* ---------------- Barra superior ---------------- */
-
-export function AppBar({
-  titulo,
-  sub,
-  avatar,
-  accion,
-}: {
-  titulo: string
-  sub?: string
-  avatar?: string
-  accion?: ReactNode
-}) {
+export function AppBar({ titulo, sub, avatar, accion }: { titulo: string; sub?: string; avatar?: string; accion?: ReactNode }) {
   return (
     <header className="a-bar">
       <div className="a-bar__izq">
@@ -30,33 +18,14 @@ export function AppBar({
   )
 }
 
-/* ---------------- Navegación inferior ---------------- */
-
 export type ItemNav = { id: string; etiqueta: string; icono: ReactNode; badge?: number }
 
-export function BottomNav({
-  items,
-  activo,
-  onIr,
-}: {
-  items: ItemNav[]
-  activo: string
-  onIr: (id: string) => void
-}) {
+export function BottomNav({ items, activo, onIr }: { items: ItemNav[]; activo: string; onIr: (id: string) => void }) {
   return (
     <nav className="a-nav" aria-label="Navegación principal">
       {items.map((it) => (
-        <button
-          key={it.id}
-          type="button"
-          className={`a-nav__item ${activo === it.id ? 'is-activo' : ''}`}
-          onClick={() => onIr(it.id)}
-          aria-current={activo === it.id ? 'page' : undefined}
-        >
-          <span className="a-nav__ico">
-            {it.icono}
-            {it.badge ? <i className="a-nav__badge">{it.badge}</i> : null}
-          </span>
+        <button key={it.id} type="button" className={`a-nav__item ${activo === it.id ? 'is-activo' : ''}`} onClick={() => onIr(it.id)} aria-current={activo === it.id ? 'page' : undefined}>
+          <span className="a-nav__ico">{it.icono}{it.badge ? <i className="a-nav__badge">{it.badge}</i> : null}</span>
           <span className="a-nav__lbl">{it.etiqueta}</span>
         </button>
       ))}
@@ -64,21 +33,13 @@ export function BottomNav({
   )
 }
 
-/* ---------------- Estado ---------------- */
-
 const ETIQUETAS: Record<Estado, string> = {
-  enviada: 'En revisión',
-  respondida: 'Cotización lista',
-  aceptada: 'Aceptada',
-  rechazada: 'Rechazada',
-  pagada: 'Pagada',
+  enviada: 'En revisión', respondida: 'Cotización lista', aceptada: 'Aceptada', rechazada: 'Rechazada', pagada: 'Pagada',
 }
 
 export function ChipEstado({ estado }: { estado: Estado }) {
   return <span className={`a-chip a-chip--${estado}`}>{ETIQUETAS[estado]}</span>
 }
-
-/* ---------------- Aviso flotante ---------------- */
 
 export function useAviso() {
   const [texto, setTexto] = useState<string | null>(null)
@@ -88,37 +49,17 @@ export function useAviso() {
     if (ref.current) window.clearTimeout(ref.current)
     ref.current = window.setTimeout(() => setTexto(null), 3400)
   }, [])
-  useEffect(() => () => {
-    if (ref.current) window.clearTimeout(ref.current)
-  }, [])
-  const nodo = texto ? (
-    <div className="a-toast" role="status">
-      {texto}
-    </div>
-  ) : null
+  useEffect(() => () => { if (ref.current) window.clearTimeout(ref.current) }, [])
+  const nodo = texto ? <div className="a-toast" role="status">{texto}</div> : null
   return { mostrar, nodo }
 }
 
-/* ---------------- Hoja inferior ---------------- */
-
-export function Hoja({
-  abierta,
-  onCerrar,
-  titulo,
-  children,
-}: {
-  abierta: boolean
-  onCerrar: () => void
-  titulo: string
-  children: ReactNode
-}) {
+export function Hoja({ abierta, onCerrar, titulo, children }: { abierta: boolean; onCerrar: () => void; titulo: string; children: ReactNode }) {
   useEffect(() => {
     if (!abierta) return
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = prev
-    }
+    return () => { document.body.style.overflow = prev }
   }, [abierta])
   if (!abierta) return null
   return (
@@ -127,9 +68,7 @@ export function Hoja({
         <div className="a-hoja__asa" />
         <div className="a-hoja__cab">
           <h2>{titulo}</h2>
-          <button type="button" className="a-cerrar" onClick={onCerrar} aria-label="Cerrar">
-            <IcCerrar size={22} />
-          </button>
+          <button type="button" className="a-cerrar" onClick={onCerrar} aria-label="Cerrar"><IcCerrar size={22} /></button>
         </div>
         {children}
       </div>
@@ -137,16 +76,10 @@ export function Hoja({
   )
 }
 
-/* ---------------- Grabador de video ---------------- */
-
-const mmss = (s: number) =>
-  `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 export function Grabador({
-  titulo,
-  duracionMinima = 0,
-  onCerrar,
-  onUsar,
+  titulo, duracionMinima = 0, onCerrar, onUsar,
 }: {
   titulo: string
   duracionMinima?: number
@@ -163,8 +96,7 @@ export function Grabador({
 
   const usarVideo = async () => {
     if (!g.blob || enviando) return
-    setEnviando(true)
-    setErrorEnvio('')
+    setEnviando(true); setErrorEnvio('')
     try { await onUsar(g.blob, g.mime, Math.floor(g.seg)) }
     catch (error) { setErrorEnvio(error instanceof Error ? error.message : 'No se pudo subir el video. Toca “Intentar de nuevo”.') }
     finally { setEnviando(false) }
@@ -178,10 +110,7 @@ export function Grabador({
   }, [])
 
   useEffect(() => {
-    if (!g.blob) {
-      setUrl(null)
-      return
-    }
+    if (!g.blob) { setUrl(null); return }
     const u = URL.createObjectURL(g.blob)
     setUrl(u)
     return () => URL.revokeObjectURL(u)
@@ -196,10 +125,7 @@ export function Grabador({
           <video className="a-grabador__cam" ref={g.videoRef} muted playsInline />
         )}
         {g.fase === 'grabando' ? (
-          <div className="a-grabador__rec">
-            <i />
-            REC {mmss(g.seg)}
-          </div>
+          <div className="a-grabador__rec"><i /> REC {mmss(g.seg)}</div>
         ) : null}
         <div className="a-grabador__velo" />
         <div className="a-grabador__top">
@@ -209,10 +135,22 @@ export function Grabador({
           <span className="a-grabador__titulo">{titulo}</span>
           <button
             type="button"
-            className="a-redondo a-redondo--cristal"
             onClick={() => void g.cambiarCamara()}
             aria-label="Cambiar cámara"
             title="Cambiar cámara"
+            style={{
+              background: '#ff6b1a',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '50%',
+              width: 52,
+              height: 52,
+              fontSize: 24,
+              display: 'grid',
+              placeItems: 'center',
+              cursor: 'pointer',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
+            }}
           >
             🔄
           </button>
@@ -249,39 +187,48 @@ export function Grabador({
                 }
               }}
             />
-            <button type="button" className="a-btn a-btn--fantasma" onClick={g.reiniciar}>
-              Reintentar cámara
-            </button>
+            <button type="button" className="a-btn a-btn--fantasma" onClick={g.reiniciar}>Reintentar cámara</button>
           </>
         ) : g.fase === 'listo' ? (
           <>
-            <button
-              type="button"
-              className="a-btn a-btn--naranja a-btn--gigante"
-              onClick={() => void usarVideo()}
-              disabled={g.seg < duracionMinima || enviando}
-            >
+            <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={() => void usarVideo()} disabled={g.seg < duracionMinima || enviando}>
               {enviando ? 'Subiendo...' : errorEnvio ? 'Intentar de nuevo' : 'Usar este video'}
             </button>
             {errorEnvio || archivoError || g.seg < duracionMinima ? <p className="a-auth__error" role="alert">{errorEnvio || archivoError || `El video debe durar al menos ${mmss(duracionMinima)}.`}</p> : null}
-            <button type="button" className="a-btn a-btn--fantasma" onClick={g.reiniciar}>
-              Grabar de nuevo
-            </button>
+            <button type="button" className="a-btn a-btn--fantasma" onClick={g.reiniciar}>Grabar de nuevo</button>
           </>
-        ) : (
+        ) : g.fase === 'preparado' ? (
+          <>
+            <p style={{ textAlign: 'center', marginBottom: 8 }}>Cuando estés listo, toca GRABAR</p>
+            <button
+              type="button"
+              className="a-rec"
+              onClick={g.empezarGrabacion}
+              aria-label="Empezar a grabar"
+              style={{ background: '#ff6b1a' }}
+            >
+              <span className="a-rec__cuadro" />
+            </button>
+            <span className="a-grabador__pista">Preparado para grabar</span>
+          </>
+        ) : g.fase === 'grabando' ? (
           <>
             <button
               type="button"
               className="a-rec"
               onClick={g.detener}
-              disabled={g.fase !== 'grabando' || g.seg < duracionMinima}
+              disabled={g.seg < duracionMinima}
               aria-label="Detener grabación"
             >
               <span className="a-rec__cuadro" />
             </button>
             <span className="a-grabador__pista">
-              {g.fase === 'abriendo' ? 'Abriendo cámara…' : duracionMinima > 0 && g.seg < duracionMinima ? `Mínimo ${mmss(duracionMinima)} · ${mmss(g.seg)}` : 'Toca para terminar'}
+              {duracionMinima > 0 && g.seg < duracionMinima ? `Mínimo ${mmss(duracionMinima)} · ${mmss(g.seg)}` : 'Toca para terminar'}
             </span>
+          </>
+        ) : (
+          <>
+            <span className="a-grabador__pista">Abriendo cámara…</span>
           </>
         )}
       </div>
@@ -289,52 +236,28 @@ export function Grabador({
   )
 }
 
-/* ---------------- Teclado de precio ---------------- */
-
 const RAPIDOS = [10000, 20000, 45000, 50000]
 
-export function TecladoPrecio({
-  valor,
-  onCambiar,
-}: {
-  valor: number
-  onCambiar: (n: number) => void
-}) {
+export function TecladoPrecio({ valor, onCambiar }: { valor: number; onCambiar: (n: number) => void }) {
   const agregar = (d: string) => {
     const texto = (String(valor) + d).replace(/^0+/, '')
     onCambiar(Math.min(9999999, Number(texto || '0')))
   }
   const borrar = () => onCambiar(Math.floor(valor / 10))
-
   return (
     <div className="a-teclado">
       <div className="a-precio" aria-live="polite">
         <span className="a-precio__lbl">Presupuesto</span>
         <strong className="a-precio__num">{clp(valor)}</strong>
       </div>
-
       <div className="a-rapidos">
         {RAPIDOS.map((r) => (
-          <button
-            key={r}
-            type="button"
-            className={`a-rapido ${valor === r ? 'is-activo' : ''}`}
-            onClick={() => onCambiar(r)}
-          >
-            {clp(r)}
-          </button>
+          <button key={r} type="button" className={`a-rapido ${valor === r ? 'is-activo' : ''}`} onClick={() => onCambiar(r)}>{clp(r)}</button>
         ))}
       </div>
-
       <div className="a-teclas">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'borrar'].map((t) => (
-          <button
-            key={t}
-            type="button"
-            className={`a-tecla ${t === 'borrar' ? 'a-tecla--borrar' : ''}`}
-            onClick={() => (t === 'borrar' ? borrar() : agregar(t))}
-            aria-label={t === 'borrar' ? 'Borrar un dígito' : t}
-          >
+          <button key={t} type="button" className={`a-tecla ${t === 'borrar' ? 'a-tecla--borrar' : ''}`} onClick={() => (t === 'borrar' ? borrar() : agregar(t))} aria-label={t === 'borrar' ? 'Borrar un dígito' : t}>
             {t === 'borrar' ? '⌫' : t}
           </button>
         ))}
@@ -343,17 +266,7 @@ export function TecladoPrecio({
   )
 }
 
-/* ---------------- Estados vacíos ---------------- */
-
-export function Vacio({
-  titulo,
-  texto,
-  icono,
-}: {
-  titulo: string
-  texto: string
-  icono?: ReactNode
-}) {
+export function Vacio({ titulo, texto, icono }: { titulo: string; texto: string; icono?: ReactNode }) {
   return (
     <div className="a-vacio">
       <div className="a-vacio__ico">{icono ?? <IcCalefon size={44} />}</div>
@@ -366,8 +279,7 @@ export function Vacio({
 export function Volver({ onIr, texto = 'Volver' }: { onIr: () => void; texto?: string }) {
   return (
     <button type="button" className="a-volver" onClick={onIr}>
-      <IcVolver size={20} />
-      {texto}
+      <IcVolver size={20} /> {texto}
     </button>
   )
 }
