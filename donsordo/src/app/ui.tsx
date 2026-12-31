@@ -120,6 +120,9 @@ export function Grabador({
   }, [g.blob])
 
   const esFrontal = g.camara === 'user'
+  const neon = {
+    textShadow: '0 0 8px #ff6b1a, 0 0 14px #ff6b1a, 0 0 22px #ff6b1a',
+  } as React.CSSProperties
 
   return (
     <div className="a-grabador" role="dialog" aria-modal="true" aria-label={titulo}>
@@ -136,11 +139,12 @@ export function Grabador({
           />
         )}
 
+        {/* ÚNICO contador REC visible */}
         {g.fase === 'grabando' ? (
           <div
             className="a-grabador__rec"
             style={{
-              background: 'rgba(0,0,0,0.65)',
+              background: 'rgba(0,0,0,0.6)',
               color: '#fff',
               padding: '8px 14px',
               borderRadius: 999,
@@ -150,10 +154,11 @@ export function Grabador({
               alignItems: 'center',
               gap: 10,
               letterSpacing: 1,
-              boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
+              boxShadow: '0 0 12px #ff6b1a, 0 0 24px #ff6b1a',
+              border: '2px solid #ff6b1a',
             }}
           >
-            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#ff2d2d', display: 'inline-block', boxShadow: '0 0 8px #ff2d2d' }} />
+            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#ff2d2d', display: 'inline-block', boxShadow: '0 0 10px #ff2d2d, 0 0 20px #ff2d2d' }} />
             <span>REC</span>
             <span style={{ fontWeight: 800 }}>{mmss(g.seg)}</span>
           </div>
@@ -181,12 +186,11 @@ export function Grabador({
               display: 'grid',
               placeItems: 'center',
               cursor: 'pointer',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
+              boxShadow: '0 0 12px #ff6b1a, 0 0 24px #ff6b1a',
             }}
           >
             🔄
           </button>
-          <span className="a-grabador__tiempo" style={{ color: '#fff', fontWeight: 800, fontSize: `${16 * scale}px` }}>{g.fase === 'grabando' ? mmss(g.seg) : ''}</span>
         </div>
       </div>
 
@@ -231,7 +235,7 @@ export function Grabador({
           </>
         ) : g.fase === 'preparado' ? (
           <>
-            <p style={{ textAlign: 'center', marginBottom: 8, color: '#fff', fontWeight: 700 }}>
+            <p style={{ textAlign: 'center', marginBottom: 8, color: '#fff', fontWeight: 700, ...neon }}>
               {duracionMinima > 0 ? `Cuando estés listo, toca GRABAR. Mínimo ${mmss(duracionMinima)}.` : 'Cuando estés listo, toca GRABAR.'}
             </p>
             <button
@@ -239,11 +243,11 @@ export function Grabador({
               className="a-rec"
               onClick={g.empezarGrabacion}
               aria-label="Empezar a grabar"
-              style={{ background: '#ff6b1a', width: 80 * scale, height: 80 * scale }}
+              style={{ background: '#ff6b1a', width: 80 * scale, height: 80 * scale, boxShadow: '0 0 20px #ff6b1a, 0 0 40px #ff6b1a' }}
             >
               <span className="a-rec__cuadro" />
             </button>
-            <span className="a-grabador__pista" style={{ color: '#fff' }}>Preparado para grabar</span>
+            <span className="a-grabador__pista" style={{ color: '#fff', ...neon }}>Preparado para grabar</span>
           </>
         ) : g.fase === 'grabando' ? (
           <>
@@ -253,11 +257,11 @@ export function Grabador({
               onClick={g.detener}
               disabled={g.seg < duracionMinima}
               aria-label="Detener grabación"
-              style={{ width: 80 * scale, height: 80 * scale }}
+              style={{ width: 80 * scale, height: 80 * scale, boxShadow: '0 0 20px #ff6b1a, 0 0 40px #ff6b1a' }}
             >
               <span className="a-rec__cuadro" />
             </button>
-            <span className="a-grabador__pista" style={{ color: '#fff' }}>
+            <span className="a-grabador__pista" style={{ color: '#fff', ...neon }}>
               {duracionMinima > 0 && g.seg < duracionMinima
                 ? `Mínimo ${mmss(duracionMinima)} · ${mmss(g.seg)}`
                 : 'Toca para terminar'}
@@ -265,7 +269,7 @@ export function Grabador({
           </>
         ) : (
           <>
-            <span className="a-grabador__pista" style={{ color: '#fff' }}>Abriendo cámara…</span>
+            <span className="a-grabador__pista" style={{ color: '#fff', ...neon }}>Abriendo cámara…</span>
           </>
         )}
       </div>
