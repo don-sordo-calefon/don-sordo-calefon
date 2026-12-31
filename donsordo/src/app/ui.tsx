@@ -203,6 +203,16 @@ export function Grabador({
         ) : null}
         <div className="a-grabador__velo" />
         <div className="a-grabador__top">
+                    <button
+            type="button"
+            className="a-redondo a-redondo--cristal"
+            onClick={() => void g.cambiarCamara()}
+            aria-label="Cambiar cámara"
+            title="Cambiar cámara"
+            style={{ marginLeft: 'auto' }}
+          >
+            🔄
+          </button>
           <button type="button" className="a-redondo a-redondo--cristal" onClick={onCerrar} aria-label="Cerrar cámara">
             <IcCerrar size={22} />
           </button>
