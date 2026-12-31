@@ -90,7 +90,6 @@ export function Grabador({
   const g = useGrabadora()
   const { prefs } = usePrefs()
   const scale = prefs.fontSize === 'muy-grande' ? 1.25 : prefs.fontSize === 'grande' ? 1.12 : 1
-  const recStyle = { fontSize: `${16 * scale}px`, ...}
   const arrancado = useRef(false)
   const [url, setUrl] = useState<string | null>(null)
   const [archivoError, setArchivoError] = useState('')
@@ -120,13 +119,21 @@ export function Grabador({
     return () => URL.revokeObjectURL(u)
   }, [g.blob])
 
+  const esFrontal = g.camara === 'user'
+
   return (
     <div className="a-grabador" role="dialog" aria-modal="true" aria-label={titulo}>
       <div className="a-grabador__lienzo">
         {g.fase === 'listo' && url ? (
-          <video className="a-grabador__cam" src={url} controls autoPlay playsInline />
+          <video key={`listo-${url}`} className="a-grabador__cam" src={url} controls autoPlay playsInline />
         ) : (
-          <video className="a-grabador__cam" ref={g.videoRef} muted playsInline style={{ transform: g.camara === 'user' ? 'scaleX(-1)' : 'none' }} />
+          <video
+            key={`cam-${g.camara}`}
+            className={`a-grabador__cam ${esFrontal ? 'a-cam-espejo' : ''}`}
+            ref={g.videoRef}
+            muted
+            playsInline
+          />
         )}
 
         {g.fase === 'grabando' ? (
