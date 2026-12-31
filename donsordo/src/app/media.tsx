@@ -4,6 +4,7 @@ import { authenticatedFetch } from './supabase'
 import type { VideoRec } from './types'
 
 export type FaseGrabacion = 'inicial' | 'abriendo' | 'grabando' | 'listo' | 'error'
+export type CamaraTipo = 'environment' | 'user'
 
 function elegirMime() {
   if (typeof MediaRecorder === 'undefined') return ''
@@ -23,6 +24,7 @@ export function useGrabadora() {
   const [seg, setSeg] = useState(0)
   const [blob, setBlob] = useState<Blob | null>(null)
   const [mime, setMime] = useState('video/webm')
+  const [camara, setCamara] = useState<CamaraTipo>('environment')
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const recRef = useRef<MediaRecorder | null>(null)
@@ -40,7 +42,7 @@ export function useGrabadora() {
     }
   }, [])
 
-  const iniciar = useCallback(async () => {
+  const iniciarConCamara = useCallback(async (tipoCamara: CamaraTipo) => {
     setError('')
     setBlob(null)
     setSeg(0)
@@ -51,11 +53,20 @@ export function useGrabadora() {
     }
     setFase('abriendo')
     try {
-      // Forzamos cámara trasera: exact environment
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      })
+      let stream: MediaStream
+      try {
+        // Primero intenta con la cámara elegida (exact)
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { exact: tipoCamara }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        })
+      } catch {
+        // Si falla, intenta sin exact (más compatible)
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: tipoCamara, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        })
+      }
       streamRef.current = stream
       if (videoRef.current) {
         videoRef.current.srcObject = stream
@@ -89,10 +100,25 @@ export function useGrabadora() {
       setError(
         motivo
           ? 'No nos diste permiso para usar la cámara.'
-          : 'No pudimos abrir la cámara trasera. Revisa permisos o intenta con otro navegador.',
+          : 'No pudimos abrir la cámara. Revisa permisos o intenta con otro navegador.',
       )
     }
   }, [soltarCamara])
+
+  const iniciar = useCallback(async () => {
+    await iniciarConCamara(camara)
+  }, [camara, iniciarConCamara])
+
+  const cambiarCamara = useCallback(async () => {
+    const nueva: CamaraTipo = camara === 'environment' ? 'user' : 'environment'
+    setCamara(nueva)
+    // Si estamos grabando o abriendo, reiniciamos con la nueva cámara
+    if (fase === 'grabando' || fase === 'abriendo' || fase === 'error') {
+      soltarCamara()
+      recRef.current = null
+      await iniciarConCamara(nueva)
+    }
+  }, [camara, fase, iniciarConCamara, soltarCamara])
 
   const detener = useCallback(() => {
     const rec = recRef.current
@@ -104,8 +130,9 @@ export function useGrabadora() {
 
   const reiniciar = useCallback(() => {
     soltarCamara()
-    iniciar()
-  }, [iniciar, soltarCamara])
+    recRef.current = null
+    void iniciarConCamara(camara)
+  }, [camara, iniciarConCamara, soltarCamara])
 
   const usarArchivo = useCallback((file: File, duration = 0) => {
     soltarCamara()
@@ -127,7 +154,10 @@ export function useGrabadora() {
 
   useEffect(() => () => cerrar(), [cerrar])
 
-  return { fase, error, seg, blob, mime, videoRef, iniciar, detener, reiniciar, cerrar, usarArchivo }
+  return {
+    fase, error, seg, blob, mime, videoRef, camara,
+    iniciar, detener, reiniciar, cerrar, usarArchivo, cambiarCamara,
+  }
 }
 
 export function Reproductor({ videoId, className = '' }: { videoId?: string; className?: string }) {
