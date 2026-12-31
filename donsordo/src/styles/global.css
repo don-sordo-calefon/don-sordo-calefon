@@ -38,3 +38,11 @@
 .a-grabador__lienzo .a-grabador__cam.a-cam-espejo {
   transform: scaleX(-1) !important;
 }
+/* Neón naranja global en botones de grabación */
+.a-rec {
+  box-shadow: 0 0 20px #ff6b1a, 0 0 40px #ff6b1a !important;
+}
+
+.a-grabador__rec {
+  box-shadow: 0 0 12px #ff6b1a, 0 0 24px #ff6b1a !important;
+}
