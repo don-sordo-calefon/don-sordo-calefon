@@ -13,18 +13,9 @@ import {
 } from '../icons'
 
 type Tab = 'inicio' | 'solicitudes' | 'tienda' | 'pagos'
-
 type VideoLocal = { blob: Blob; mime: string; seg: number; url: string }
 type FotoLocal = { blob: Blob; mime: string; url: string }
-
-type Direccion = {
-  id: string
-  rut: string
-  address: string
-  latitude?: number | null
-  longitude?: number | null
-  label?: string
-}
+type Direccion = { id: string; rut: string; address: string; latitude?: number | null; longitude?: number | null; label?: string }
 
 export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () => void }) {
   const { solicitudes, productos, recibos, crearSolicitud, decidir, user, checkoutReparacion, checkoutTienda, perfil, guardarPerfil, cargando, consultarPago, recargar } = useApp()
@@ -47,23 +38,20 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
   const [enviando, setEnviando] = useState(false)
   const [errorEnvio, setErrorEnvio] = useState('')
 
-  // Direcciones del RUT
   const [direcciones, setDirecciones] = useState<Direccion[]>([])
   const [direccionSel, setDireccionSel] = useState<Direccion | null>(null)
 
-  const cargarDirecciones = async (rut: string) => {
-    if (!rut) return
-    try {
-      const r = await authenticatedFetch(`/api/addresses?rut=${encodeURIComponent(rut)}`)
-      if (r.ok) {
-        const j = await r.json()
-        if (Array.isArray(j)) setDirecciones(j)
-      }
-    } catch {}
-  }
-
   useEffect(() => {
-    if (perfil?.rut) void cargarDirecciones(perfil.rut)
+    if (!perfil?.rut) return
+    void (async () => {
+      try {
+        const r = await authenticatedFetch(`/api/addresses?rut=${encodeURIComponent(perfil.rut)}`)
+        if (r.ok) {
+          const j = await r.json()
+          if (Array.isArray(j)) setDirecciones(j)
+        }
+      } catch {}
+    })()
   }, [perfil?.rut])
 
   useEffect(() => {
@@ -128,6 +116,7 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
       videos.forEach((v) => URL.revokeObjectURL(v.url))
       fotos.forEach((f) => URL.revokeObjectURL(f.url))
       setVideos([]); setFotos([])
+      setDireccionSel(null)
       aviso.mostrar('Video enviado a Don Sordo')
       abrirDetalle(s.id)
     } catch (e) {
@@ -287,15 +276,8 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
 /* ---------------- Inicio ---------------- */
 
 function Inicio({ solicitudes, onGrabar, onVer, onIr, onRol, onSalir, onPerfil, nombre, esAdmin }: {
-  solicitudes: Solicitud[]
-  onGrabar: () => void
-  onVer: (id: string) => void
-  onIr: (t: Tab) => void
-  onRol: () => void
-  onSalir: () => void
-  onPerfil: () => void
-  nombre: string
-  esAdmin: boolean
+  solicitudes: Solicitud[]; onGrabar: () => void; onVer: (id: string) => void; onIr: (t: Tab) => void
+  onRol: () => void; onSalir: () => void; onPerfil: () => void; nombre: string; esAdmin: boolean
 }) {
   const ultima = solicitudes[0]
   const pendientes = solicitudes.filter((s) => s.estado === 'respondida').length
