@@ -3,7 +3,7 @@ import { obtener } from './db'
 import { authenticatedFetch } from './supabase'
 import type { VideoRec } from './types'
 
-export type FaseGrabacion = 'inicial' | 'abriendo' | 'grabando' | 'listo' | 'error'
+export type FaseGrabacion = 'inicial' | 'abriendo' | 'preparado' | 'grabando' | 'listo' | 'error'
 export type CamaraTipo = 'environment' | 'user'
 
 function elegirMime() {
@@ -39,9 +39,7 @@ export function useGrabadora() {
   const soltarCamara = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
-    if (videoRef.current) {
-      videoRef.current.srcObject = null
-    }
+    if (videoRef.current) videoRef.current.srcObject = null
     if (timerRef.current) {
       window.clearInterval(timerRef.current)
       timerRef.current = null
@@ -53,27 +51,20 @@ export function useGrabadora() {
       const devices = await navigator.mediaDevices.enumerateDevices()
       const camaras = devices.filter((d) => d.kind === 'videoinput')
       if (camaras.length === 0) return null
-
       const etiquetaBuscada = tipo === 'user'
         ? ['front', 'user', 'selfie', 'frontal']
         : ['back', 'rear', 'environment', 'trasera']
-
       const porEtiqueta = camaras.find((c) => {
         const label = (c.label || '').toLowerCase()
         return etiquetaBuscada.some((e) => label.includes(e))
       })
       if (porEtiqueta?.deviceId) return porEtiqueta.deviceId
-
-      if (tipo === 'environment') {
-        return camaras[camaras.length - 1]?.deviceId || null
-      }
+      if (tipo === 'environment') return camaras[camaras.length - 1]?.deviceId || null
       return camaras[0]?.deviceId || null
-    } catch {
-      return null
-    }
+    } catch { return null }
   }, [])
 
-  const iniciarConCamara = useCallback(async (tipoCamara: CamaraTipo) => {
+  const abrirCamara = useCallback(async (tipoCamara: CamaraTipo) => {
     setError('')
     setBlob(null)
     setSeg(0)
@@ -86,7 +77,6 @@ export function useGrabadora() {
     try {
       let stream: MediaStream
       const deviceId = await buscarDispositivo(tipoCamara)
-
       if (deviceId) {
         stream = await navigator.mediaDevices.getUserMedia({
           video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -98,91 +88,88 @@ export function useGrabadora() {
           audio: false,
         })
       }
-
       streamRef.current = stream
       if (videoRef.current) {
         videoRef.current.srcObject = stream
         videoRef.current.play().catch(() => {})
       }
+      // Queda en PREPARADO, no graba todavía
+      setFase('preparado')
+    } catch (e) {
+      soltarCamara()
+      setFase('error')
+      const motivo = e instanceof DOMException && e.name === 'NotAllowedError'
+      setError(motivo ? 'No nos diste permiso para usar la cámara.' : 'No pudimos abrir la cámara. Revisa permisos.')
+    }
+  }, [buscarDispositivo, soltarCamara])
+
+  const iniciar = useCallback(async () => {
+    await abrirCamara(camaraRef.current)
+  }, [abrirCamara])
+
+  const empezarGrabacion = useCallback(() => {
+    const stream = streamRef.current
+    if (!stream) return
+    try {
       const tipo = elegirMime()
       const rec = new MediaRecorder(stream, tipo ? { mimeType: tipo } : undefined)
       chunksRef.current = []
-      rec.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data)
-      }
+      rec.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data) }
       rec.onstop = () => {
         const salida = new Blob(chunksRef.current, { type: rec.mimeType || 'video/webm' })
         setMime(rec.mimeType || 'video/webm')
         setBlob(salida)
+        setSeg(Math.floor((Date.now() - inicioRef.current) / 1000))
         setFase('listo')
         soltarCamara()
       }
       recRef.current = rec
       inicioRef.current = Date.now()
       rec.start(250)
+      setSeg(0)
       setFase('grabando')
+      if (timerRef.current) window.clearInterval(timerRef.current)
       timerRef.current = window.setInterval(() => {
         const s = Math.floor((Date.now() - inicioRef.current) / 1000)
         setSeg(s)
       }, 200)
-    } catch (e) {
-      soltarCamara()
-      setFase('error')
-      const motivo = e instanceof DOMException && e.name === 'NotAllowedError'
-      setError(
-        motivo
-          ? 'No nos diste permiso para usar la cámara.'
-          : 'No pudimos abrir la cámara. Revisa permisos o intenta con otro navegador.',
-      )
+    } catch {
+      setError('No se pudo iniciar la grabación.')
+      setFase('preparado')
     }
-  }, [buscarDispositivo, soltarCamara])
+  }, [soltarCamara])
 
-  const iniciar = useCallback(async () => {
-    await iniciarConCamara(camaraRef.current)
-  }, [iniciarConCamara])
+  const detener = useCallback(() => {
+    const rec = recRef.current
+    if (!rec) return
+    if (rec.state === 'recording') {
+      try { rec.stop() } catch {}
+    }
+  }, [])
 
   const cambiarCamara = useCallback(async () => {
     if (cambiandoRef.current) return
     cambiandoRef.current = true
     try {
-      // 1. Detener grabación actual si existe
       const rec = recRef.current
-      if (rec && rec.state === 'recording') {
-        rec.stop()
-      }
+      if (rec && rec.state === 'recording') { try { rec.stop() } catch {} }
       recRef.current = null
-
-      // 2. Soltar cámara vieja
+      if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null }
       soltarCamara()
-
-      // 3. Esperar a que Android libere el hardware (clave para que no se cuelgue)
       await esperar(250)
-
-      // 4. Cambiar tipo de cámara
       const nueva: CamaraTipo = camaraRef.current === 'environment' ? 'user' : 'environment'
       camaraRef.current = nueva
       setCamara(nueva)
-
-      // 5. Reiniciar con la nueva cámara
-      await iniciarConCamara(nueva)
-    } finally {
-      cambiandoRef.current = false
-    }
-  }, [iniciarConCamara, soltarCamara])
-
-  const detener = useCallback(() => {
-    const rec = recRef.current
-    if (rec && rec.state === 'recording') {
-      setSeg(Math.floor((Date.now() - inicioRef.current) / 1000))
-      rec.stop()
-    }
-  }, [])
+      await abrirCamara(nueva)
+    } finally { cambiandoRef.current = false }
+  }, [abrirCamara, soltarCamara])
 
   const reiniciar = useCallback(() => {
     soltarCamara()
     recRef.current = null
-    void iniciarConCamara(camaraRef.current)
-  }, [iniciarConCamara, soltarCamara])
+    if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null }
+    void abrirCamara(camaraRef.current)
+  }, [abrirCamara, soltarCamara])
 
   const usarArchivo = useCallback((file: File, duration = 0) => {
     soltarCamara()
@@ -193,11 +180,7 @@ export function useGrabadora() {
   }, [soltarCamara])
 
   const cerrar = useCallback(() => {
-    try {
-      if (recRef.current && recRef.current.state === 'recording') recRef.current.stop()
-    } catch {
-      /* sin acción */
-    }
+    try { if (recRef.current && recRef.current.state === 'recording') recRef.current.stop() } catch {}
     recRef.current = null
     soltarCamara()
   }, [soltarCamara])
@@ -206,20 +189,18 @@ export function useGrabadora() {
 
   return {
     fase, error, seg, blob, mime, videoRef, camara,
-    iniciar, detener, reiniciar, cerrar, usarArchivo, cambiarCamara,
+    iniciar, empezarGrabacion, detener, reiniciar, cerrar, usarArchivo, cambiarCamara,
   }
 }
 
 export function Reproductor({ videoId, className = '' }: { videoId?: string; className?: string }) {
   const [url, setUrl] = useState<string | null>(null)
   const [fallo, setFallo] = useState(false)
-
   useEffect(() => {
     let vivo = true
     let actual: string | null = null
     let objetoLocal = false
-    setUrl(null)
-    setFallo(false)
+    setUrl(null); setFallo(false)
     if (!videoId) return
     void (async () => {
       try {
@@ -231,30 +212,18 @@ export function Reproductor({ videoId, className = '' }: { videoId?: string; cla
         }
         const v = await obtener<VideoRec>('videos', videoId)
         if (!v) throw new Error('Video no encontrado')
-        actual = URL.createObjectURL(v.blob)
-        objetoLocal = true
+        actual = URL.createObjectURL(v.blob); objetoLocal = true
         if (vivo) setUrl(actual)
       } catch { if (vivo) setFallo(true) }
     })()
-    return () => {
-      vivo = false
-      if (actual && objetoLocal) URL.revokeObjectURL(actual)
-    }
+    return () => { vivo = false; if (actual && objetoLocal) URL.revokeObjectURL(actual) }
   }, [videoId])
 
   if (!videoId || fallo) {
-    return (
-      <div className={`a-video a-video--vacio ${className}`}>
-        <span>Video no disponible</span>
-      </div>
-    )
+    return <div className={`a-video a-video--vacio ${className}`}><span>Video no disponible</span></div>
   }
   if (!url) {
-    return (
-      <div className={`a-video a-video--cargando ${className}`}>
-        <span className="a-spinner" aria-hidden="true" />
-      </div>
-    )
+    return <div className={`a-video a-video--cargando ${className}`}><span className="a-spinner" aria-hidden="true" /></div>
   }
   return <video className={`a-video ${className}`} src={url} controls playsInline preload="metadata" />
 }
@@ -264,8 +233,7 @@ export function DescargaVideo({ videoId }: { videoId?: string }) {
   const [error, setError] = useState('')
   if (!videoId) return null
   const descargar = async () => {
-    setOcupado(true)
-    setError('')
+    setOcupado(true); setError('')
     try {
       const response = await authenticatedFetch(`/api/media/${encodeURIComponent(videoId)}/download`)
       if (!response.ok) {
@@ -278,9 +246,7 @@ export function DescargaVideo({ videoId }: { videoId?: string }) {
       anchor.href = localUrl
       const extension = file.type.includes('webm') ? 'webm' : 'mp4'
       anchor.download = `donsordo-${videoId}.${extension}`
-      document.body.appendChild(anchor)
-      anchor.click()
-      anchor.remove()
+      document.body.appendChild(anchor); anchor.click(); anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(localUrl), 60_000)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'No se pudo completar la descarga')
