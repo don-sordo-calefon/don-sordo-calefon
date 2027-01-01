@@ -95,7 +95,7 @@ export function TechApp({ onSalir }: { onSalir: () => void }) {
   )
 }
 
-/* ---------------- Bandeja (colores 🔴🟢 corregidos) ---------------- */
+/* ---------------- Bandeja ---------------- */
 
 function Bandeja({ solicitudes, onVer, onSalir, onAjustes }: {
   solicitudes: Solicitud[]; onVer: (id: string) => void; onSalir: () => void; onAjustes: () => void
@@ -133,9 +133,7 @@ function Bandeja({ solicitudes, onVer, onSalir, onAjustes }: {
                   style={{
                     borderLeft: `10px solid ${color}`,
                     boxShadow: `inset 6px 0 0 ${color}, 0 4px 12px rgba(0,0,0,0.15)`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
+                    display: 'flex', alignItems: 'center', gap: 10,
                   }}
                   onClick={() => onVer(s.id)}
                 >
@@ -147,15 +145,7 @@ function Bandeja({ solicitudes, onVer, onSalir, onAjustes }: {
                     </span>
                     <small>{hace(s.creadaEn)}{s.precio ? ` · ${clp(s.precio)}` : ' · sin cotizar'}</small>
                   </span>
-                  <span style={{
-                    display: 'inline-block',
-                    width: 18,
-                    height: 18,
-                    borderRadius: '50%',
-                    background: color,
-                    boxShadow: `0 0 10px ${color}, 0 0 20px ${color}`,
-                    flexShrink: 0,
-                  }} />
+                  <span style={{ display: 'inline-block', width: 18, height: 18, borderRadius: '50%', background: color, boxShadow: `0 0 10px ${color}, 0 0 20px ${color}`, flexShrink: 0 }} />
                   <IcFlecha size={20} />
                 </button>
               )
@@ -309,7 +299,7 @@ function Cotizador({ precio, domicilio, onPrecio, onCancelar, onEnviar }: {
   )
 }
 
-/* ---------------- Tienda, Tarifas, Informes, Usuarios, Videos, Pagos, Finanzas, Logs ---------------- */
+/* ---------------- Ganancias / Perfil ---------------- */
 
 function GananciasTecnico({ cargar, onAjustes }: { cargar: () => Promise<TechEarnings>; onAjustes: () => void }) {
   const [datos, setDatos] = useState<TechEarnings | null>(null)
@@ -357,7 +347,9 @@ function PerfilTecnico({ user, onVolver, onSalir }: { user: AppUser; onVolver: (
         <label className="a-form__campo">
           <span>Apariencia</span>
           <select value={prefs.appearance} onChange={(e) => update({ appearance: e.target.value as any })}>
-            <option value="normal">Original</option><option value="glass">Glassmorfismo</option><option value="contrast">Alto contraste</option>
+            <option value="normal">Original (claro)</option>
+            <option value="glass">Glassmorfismo (claro)</option>
+            <option value="skeuo">Esqueumorfismo (oscuro)</option>
           </select>
         </label>
         <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={() => update({})}>Aplicar accesibilidad</button>
@@ -374,6 +366,8 @@ function PerfilTecnico({ user, onVolver, onSalir }: { user: AppUser; onVolver: (
     </main>
   </>
 }
+
+/* ---------------- Tienda ---------------- */
 
 function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
   const { productos, agregarProducto, actualizarProducto, quitarProducto } = useApp()
