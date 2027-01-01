@@ -5,7 +5,7 @@ import type { ClientProfile, Adjunto } from '../AppProvider'
 import { DescargaVideo, Reproductor, VencimientoVideo } from '../media'
 import { finishGlobalLoading, startGlobalLoading } from '../global-loading'
 import { clp, hace, type Solicitud } from '../types'
-import avatar from '../../assets/don-sordo-logo-original.png'
+import avatar from '../../assets/avatar.png'
 import { AppBar, BottomNav, ChipEstado, Grabador, Hoja, useAviso, Vacio, Volver } from '../ui'
 import { authenticatedFetch } from '../supabase'
 import {
