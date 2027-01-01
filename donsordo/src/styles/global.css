@@ -46,3 +46,52 @@
 .a-grabador__rec {
   box-shadow: 0 0 12px #ff6b1a, 0 0 24px #ff6b1a !important;
 }
+/* ===== APARIENCIAS ===== */
+html[data-appearance="glass"] body {
+  background: linear-gradient(135deg, #1e3a5f, #ff6b1a 140%) !important;
+  background-attachment: fixed;
+}
+html[data-appearance="glass"] .a-bloque,
+html[data-appearance="glass"] .a-sol,
+html[data-appearance="glass"] .a-bar {
+  background: rgba(255, 255, 255, 0.18) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+}
+
+html[data-appearance="contrast"] body {
+  background: #000 !important;
+  color: #fff !important;
+}
+html[data-appearance="contrast"] .a-bloque,
+html[data-appearance="contrast"] .a-sol,
+html[data-appearance="contrast"] .a-bar {
+  background: #111 !important;
+  color: #fff !important;
+  border: 2px solid #ffb300 !important;
+}
+html[data-appearance="contrast"] .a-btn--naranja,
+html[data-appearance="contrast"] .a-cta {
+  background: #ffb300 !important;
+  color: #000 !important;
+  border: 2px solid #fff !important;
+}
+
+/* ===== LOGO GRANDE ===== */
+.a-bar__avatar {
+  width: 72px !important;
+  height: 72px !important;
+  border-radius: 18px !important;
+  object-fit: cover !important;
+}
+
+/* ===== GLASSMORFISMO ACCESIBILIDAD ===== */
+.a-bloque.glass,
+.a-bloque:has(h2 span + .a-form__campo) {
+  background: rgba(255, 255, 255, 0.22) !important;
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+}
