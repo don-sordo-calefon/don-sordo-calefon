@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 export type Prefs = {
   fontSize: 'normal' | 'grande' | 'muy-grande'
   colorMode: 'normal' | 'daltonico'
-  appearance: 'normal' | 'glass' | 'glass-dark' | 'darth' | 'orange'
+  appearance: 'normal' | 'glass' | 'skeuo'
 }
 
 const KEY = 'dsc_prefs'
@@ -14,10 +14,11 @@ export function loadPrefs(): Prefs {
     const raw = localStorage.getItem(KEY)
     if (!raw) return DEFAULT
     const p = JSON.parse(raw)
+    const app = p.appearance === 'glass' ? 'glass' : p.appearance === 'skeuo' ? 'skeuo' : 'normal'
     return {
       fontSize: p.fontSize || 'normal',
       colorMode: p.colorMode || 'normal',
-      appearance: p.appearance || 'normal',
+      appearance: app,
     }
   } catch { return DEFAULT }
 }
@@ -27,7 +28,6 @@ export function applyPrefs(p: Prefs) {
   const body = document.body
   if (!body) return
 
-  // Escala única, sin duplicar zoom en body
   const scale = p.fontSize === 'muy-grande' ? 1.2 : p.fontSize === 'grande' ? 1.08 : 1
   ;(root.style as any).zoom = scale.toString()
   root.style.fontSize = p.fontSize === 'muy-grande' ? '19px' : p.fontSize === 'grande' ? '17px' : '16px'
