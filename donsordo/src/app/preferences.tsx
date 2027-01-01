@@ -26,11 +26,17 @@ export function applyPrefs(p: Prefs) {
   const root = document.documentElement
   const body = document.body
   if (!body) return
-  const scale = p.fontSize === 'muy-grande' ? 1.25 : p.fontSize === 'grande' ? 1.12 : 1
+
+  // Escala única, sin duplicar zoom en body
+  const scale = p.fontSize === 'muy-grande' ? 1.2 : p.fontSize === 'grande' ? 1.08 : 1
   ;(root.style as any).zoom = scale.toString()
-  ;(body.style as any).zoom = scale.toString()
-  root.style.fontSize = p.fontSize === 'muy-grande' ? '20px' : p.fontSize === 'grande' ? '18px' : '16px'
-  body.style.filter = p.colorMode === 'daltonico' ? 'hue-rotate(180deg) saturate(1.2) contrast(1.05)' : ''
+  root.style.fontSize = p.fontSize === 'muy-grande' ? '19px' : p.fontSize === 'grande' ? '17px' : '16px'
+
+  ;(body.style as any).zoom = ''
+  body.style.filter = p.colorMode === 'daltonico'
+    ? 'hue-rotate(180deg) saturate(1.2) contrast(1.05)'
+    : ''
+
   root.dataset.fontSize = p.fontSize
   root.dataset.colorMode = p.colorMode
   root.dataset.appearance = p.appearance
