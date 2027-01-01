@@ -336,7 +336,7 @@ function Inicio({ solicitudes, onGrabar, onVer, onIr, onRol, onSalir, onPerfil, 
         <section className="a-hero">
           <span className="a-hero__sello">100% visual</span>
           <div className="a-hero__fila">
-            <h2 className="a-hero__titulo">Graba el problema <em>de tu calefón</em></h2>
+            <h2 className="a-hero__titulo">Graba el problema <em>de tu calefón o gasfitería</em></h2>
             <div className="a-hero__arte" aria-hidden="true">
               <span className="a-hero__burbuja a-hero__burbuja--1" />
               <span className="a-hero__burbuja a-hero__burbuja--2" />
