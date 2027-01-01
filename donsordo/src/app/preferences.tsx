@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 export type Prefs = {
   fontSize: 'normal' | 'grande' | 'muy-grande'
   colorMode: 'normal' | 'daltonico'
-  appearance: 'normal' | 'glass' | 'contrast'
+  appearance: 'normal' | 'glass' | 'glass-dark' | 'darth' | 'orange'
 }
 
 const KEY = 'dsc_prefs'
@@ -26,19 +26,11 @@ export function applyPrefs(p: Prefs) {
   const root = document.documentElement
   const body = document.body
   if (!body) return
-
-  // 1. Tamaño: zoom + font-size para que funcione en móvil y escritorio
   const scale = p.fontSize === 'muy-grande' ? 1.25 : p.fontSize === 'grande' ? 1.12 : 1
   ;(root.style as any).zoom = scale.toString()
   ;(body.style as any).zoom = scale.toString()
   root.style.fontSize = p.fontSize === 'muy-grande' ? '20px' : p.fontSize === 'grande' ? '18px' : '16px'
-
-  // 2. Daltónico: filtro de color real
-  body.style.filter = p.colorMode === 'daltonico'
-    ? 'hue-rotate(180deg) saturate(1.2) contrast(1.05)'
-    : ''
-
-  // 3. Apariencia
+  body.style.filter = p.colorMode === 'daltonico' ? 'hue-rotate(180deg) saturate(1.2) contrast(1.05)' : ''
   root.dataset.fontSize = p.fontSize
   root.dataset.colorMode = p.colorMode
   root.dataset.appearance = p.appearance
@@ -47,7 +39,6 @@ export function applyPrefs(p: Prefs) {
 export function usePrefs() {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs())
   useEffect(() => { applyPrefs(prefs) }, [prefs])
-
   const update = (next: Partial<Prefs>) => {
     const merged = { ...prefs, ...next }
     setPrefs(merged)
