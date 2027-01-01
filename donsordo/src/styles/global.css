@@ -307,3 +307,69 @@ html[data-appearance="glass-dark"] .a-bloque h2 {
     grid-template-columns: 1fr !important;
   }
 }
+/* ===== TEXTOS SIEMPRE LEGIBLES EN CUALQUIER APARIENCIA ===== */
+
+/* Fondo oscuro (Darth, Orange, Glass oscuro) → texto blanco */
+html[data-appearance="darth"] body,
+html[data-appearance="darth"] .a-app,
+html[data-appearance="darth"] .a-main,
+html[data-appearance="darth"] .a-bloque,
+html[data-appearance="darth"] .a-bloque *,
+html[data-appearance="darth"] .a-bar *,
+html[data-appearance="darth"] .a-hero *,
+html[data-appearance="orange"] body,
+html[data-appearance="orange"] .a-app,
+html[data-appearance="orange"] .a-main,
+html[data-appearance="orange"] .a-bloque,
+html[data-appearance="orange"] .a-bloque *,
+html[data-appearance="orange"] .a-bar *,
+html[data-appearance="orange"] .a-hero *,
+html[data-appearance="glass-dark"] body,
+html[data-appearance="glass-dark"] .a-app,
+html[data-appearance="glass-dark"] .a-main,
+html[data-appearance="glass-dark"] .a-bloque,
+html[data-appearance="glass-dark"] .a-bloque *,
+html[data-appearance="glass-dark"] .a-bar *,
+html[data-appearance="glass-dark"] .a-hero * {
+  color: #ffffff !important;
+}
+
+/* En esos fondos oscuros, los inputs quedan blancos con texto negro */
+html[data-appearance="darth"] input,
+html[data-appearance="darth"] select,
+html[data-appearance="darth"] textarea,
+html[data-appearance="orange"] input,
+html[data-appearance="orange"] select,
+html[data-appearance="orange"] textarea,
+html[data-appearance="glass-dark"] input,
+html[data-appearance="glass-dark"] select,
+html[data-appearance="glass-dark"] textarea {
+  background: #ffffff !important;
+  color: #0a1b33 !important;
+}
+
+/* Fondo claro (Original, Glass claro) → texto oscuro */
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) body,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-app,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-main,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-bloque,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-bloque *,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-bar *,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-hero * {
+  color: #0a1b33 !important;
+}
+
+/* El botón naranja y "Activar" mantienen su color */
+html[data-appearance] .a-btn--naranja,
+html[data-appearance] .a-cta,
+html[data-appearance] .a-btn--naranja *,
+html[data-appearance] .a-cta * {
+  color: #ffffff !important;
+}
+
+/* Tarjeta de ubicación con contraste correcto */
+html[data-appearance="darth"] .a-bloque,
+html[data-appearance="orange"] .a-bloque,
+html[data-appearance="glass-dark"] .a-bloque {
+  background: #0d0d0d !important;
+}
