@@ -10,32 +10,13 @@ import { usePrefs } from '../preferences'
 import { MapView } from '../MapView'
 import { DevPanel } from './DevPanel'
 import {
-  AppBar,
-  BottomNav,
-  ChipEstado,
-  Grabador,
-  Hoja,
-  TecladoPrecio,
-  useAviso,
-  Vacio,
-  Volver,
+  AppBar, BottomNav, ChipEstado, Grabador, Hoja, TecladoPrecio, useAviso, Vacio, Volver,
 } from '../ui'
 import {
-  IcAjustes,
-  IcBandeja,
-  IcBasura,
-  IcCamara,
-  IcCheck,
-  IcFlecha,
-  IcFoto,
-  IcPlay,
-  IcTienda,
+  IcAjustes, IcBandeja, IcBasura, IcCamara, IcCheck, IcFlecha, IcFoto, IcPlay, IcTienda,
 } from '../icons'
 
-const N = (v: unknown) => {
-  const x = Number(v)
-  return Number.isFinite(x) ? x : 0
-}
+const N = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0 }
 
 type Tab = 'bandeja' | 'tienda' | 'tarifas' | 'informes' | 'usuarios' | 'videos' | 'pagos' | 'logs' | 'finanzas' | 'perfil'
 
@@ -58,17 +39,12 @@ export function TechApp({ onSalir }: { onSalir: () => void }) {
   const aviso = useAviso()
 
   const nuevas = solicitudes.filter((s) => s.estado === 'enviada').length
-  if (esAdmin) {
-    return <DevPanel onSalir={onSalir} />
-  }
+  if (esAdmin) return <DevPanel onSalir={onSalir} />
 
   const enviarCotizacion = async () => {
     if (!detalle || !respuesta || precio <= 0) return
     await responder(detalle, respuesta.blob, respuesta.mime, respuesta.seg, precio)
-    setRespuesta(null)
-    setPrecio(0)
-    setDetalle(null)
-    setTab('bandeja')
+    setRespuesta(null); setPrecio(0); setDetalle(null); setTab('bandeja')
     aviso.mostrar('Cotización enviada a ' + (solicitudes.find((s) => s.id === detalle)?.clienteNombre ?? 'cliente'))
   }
 
@@ -84,40 +60,21 @@ export function TechApp({ onSalir }: { onSalir: () => void }) {
         ) : (
           <Bandeja solicitudes={solicitudes} onVer={setDetalle} onSalir={onSalir} onAjustes={() => setAjustesAbiertos(true)} />
         )
-      ) : tab === 'tienda' ? (
-        <TiendaTecnico onAjustes={() => setAjustesAbiertos(true)} />
-      ) : tab === 'tarifas' ? (
-        <TarifasAdmin tarifas={tarifas} guardar={actualizarTarifas} />
-      ) : tab === 'informes' ? (
-        <InformesAdmin cargar={informe} />
-      ) : tab === 'usuarios' ? (
-        <UsuariosAdmin />
-      ) : tab === 'videos' ? (
-        <VideosAdmin cargar={listarMediosAdmin} />
-      ) : tab === 'logs' ? (
-        <LogsAdmin cargar={listarLogsAdmin} />
-      ) : tab === 'finanzas' ? (
-        esAdmin
-          ? <FinanzasAdmin cargar={listarFinanzas} />
-          : <GananciasTecnico cargar={listarGananciasTecnico} onAjustes={() => setAjustesAbiertos(true)} />
-      ) : tab === 'perfil' ? (
-        <PerfilTecnico user={user} onVolver={() => setTab('bandeja')} onSalir={onSalir} />
-      ) : (
-        <PagosAdmin cargar={listarPagosAdmin} />
-      )}
+      ) : tab === 'tienda' ? <TiendaTecnico onAjustes={() => setAjustesAbiertos(true)} />
+      : tab === 'tarifas' ? <TarifasAdmin tarifas={tarifas} guardar={actualizarTarifas} />
+      : tab === 'informes' ? <InformesAdmin cargar={informe} />
+      : tab === 'usuarios' ? <UsuariosAdmin />
+      : tab === 'videos' ? <VideosAdmin cargar={listarMediosAdmin} />
+      : tab === 'logs' ? <LogsAdmin cargar={listarLogsAdmin} />
+      : tab === 'finanzas' ? (esAdmin ? <FinanzasAdmin cargar={listarFinanzas} /> : <GananciasTecnico cargar={listarGananciasTecnico} onAjustes={() => setAjustesAbiertos(true)} />)
+      : tab === 'perfil' ? <PerfilTecnico user={user} onVolver={() => setTab('bandeja')} onSalir={onSalir} />
+      : <PagosAdmin cargar={listarPagosAdmin} />}
 
-      <BottomNav
-        activo={tab}
-        onIr={(id) => {
-          setDetalle(null)
-          setTab(id as Tab)
-        }}
-        items={[
-          { id: 'bandeja', etiqueta: 'VIDEOS', icono: <IcBandeja size={28} />, badge: nuevas },
-          { id: 'tienda', etiqueta: 'TIENDA', icono: <IcTienda size={28} /> },
-          { id: 'finanzas', etiqueta: 'MIS GANANCIAS', icono: <span aria-hidden="true">$</span> },
-        ]}
-      />
+      <BottomNav activo={tab} onIr={(id) => { setDetalle(null); setTab(id as Tab) }} items={[
+        { id: 'bandeja', etiqueta: 'VIDEOS', icono: <IcBandeja size={28} />, badge: nuevas },
+        { id: 'tienda', etiqueta: 'TIENDA', icono: <IcTienda size={28} /> },
+        { id: 'finanzas', etiqueta: 'MIS GANANCIAS', icono: <span aria-hidden="true">$</span> },
+      ]} />
 
       <Hoja abierta={ajustesAbiertos} onCerrar={() => setAjustesAbiertos(false)} titulo="Configuración">
         <div className="a-settings-menu">
@@ -131,94 +88,17 @@ export function TechApp({ onSalir }: { onSalir: () => void }) {
         </div>
       </Hoja>
 
-      {grabando ? (
-        <Grabador
-          titulo="Graba tu diagnóstico en señas"
-          onCerrar={() => setGrabando(false)}
-          onUsar={(blob, mime, seg) => {
-            setGrabando(false)
-            setRespuesta({ blob, mime, seg })
-            setPrecio(tarifas.reparacion)
-          }}
-        />
-      ) : null}
-
-      {respuesta && detalle ? (
-        <Cotizador
-          precio={precio}
-          domicilio={tarifas.domicilio}
-          onPrecio={setPrecio}
-          onCancelar={() => { setRespuesta(null); setPrecio(0) }}
-          onEnviar={enviarCotizacion}
-        />
-      ) : null}
-
+      {grabando ? <Grabador titulo="Graba tu diagnóstico en señas" onCerrar={() => setGrabando(false)} onUsar={(blob, mime, seg) => { setGrabando(false); setRespuesta({ blob, mime, seg }); setPrecio(tarifas.reparacion) }} /> : null}
+      {respuesta && detalle ? <Cotizador precio={precio} domicilio={tarifas.domicilio} onPrecio={setPrecio} onCancelar={() => { setRespuesta(null); setPrecio(0) }} onEnviar={enviarCotizacion} /> : null}
       {aviso.nodo}
     </div>
   )
 }
 
-function GananciasTecnico({ cargar, onAjustes }: { cargar: () => Promise<TechEarnings>; onAjustes: () => void }) {
-  const [datos, setDatos] = useState<TechEarnings | null>(null)
-  useEffect(() => { void cargar().then(setDatos).catch(() => setDatos(null)) }, [cargar])
-  return <>
-    <AppBar sub="Resumen" titulo="Mis ganancias" avatar={avatar} accion={<button type="button" className="a-rol-btn a-rol-btn--gear" onClick={onAjustes} aria-label="Abrir configuración" title="Configuración"><IcAjustes size={25} /></button>} />
-    <main className="a-main">
-      {datos ? <section className="a-bloque a-earnings">
-        <div className="a-admin-linea"><span>Total cobrado</span><strong>{clp(N(datos.bruto))}</strong></div>
-        <div className="a-admin-linea"><span>Comisión desarrollador · 10% configurable</span><strong>− {clp(N(datos.comision))}</strong></div>
-        <div className="a-admin-linea"><span>Reserva impuestos / permisos</span><strong>{datos.reserva !== undefined ? `− ${clp(N(datos.reserva))}` : 'No informada'}</strong></div>
-        <div className="a-earnings__neto"><span>Mi ganancia neta</span><strong>{clp(N(datos.neto))}</strong></div>
-      </section> : <Vacio titulo="Ganancias no disponibles" texto="No se pudo cargar el resumen." icono={<span aria-hidden="true">$</span>} />}
-    </main>
-  </>
-}
-
-function PerfilTecnico({ user, onVolver, onSalir }: { user: AppUser; onVolver: () => void; onSalir: () => void }) {
-  const etiquetaRol = user.role === 'admin' ? 'DESARROLLADOR' : 'TÉCNICO'
-  const { prefs, update } = usePrefs()
-  return <>
-    <AppBar sub="Configuración" titulo="Mi perfil" avatar={avatar} />
-    <main className="a-main">
-      <Volver onIr={onVolver} />
-      <section className="a-bloque a-tech-profile">
-        <img src={avatar} alt="" />
-        <h2>{user.name || etiquetaRol}</h2>
-        <p>{user.email}</p>
-        <span>{etiquetaRol}</span>
-      </section>
-      <section className="a-bloque">
-        <h2 className="a-bloque__titulo"><span>⚙</span> Accesibilidad</h2>
-        <label className="a-form__campo">
-          <span>Tamaño de letra</span>
-          <select value={prefs.fontSize} onChange={(e) => update({ fontSize: e.target.value as any })}>
-            <option value="normal">Normal</option><option value="grande">Grande</option><option value="muy-grande">Muy grande</option>
-          </select>
-        </label>
-        <label className="a-form__campo">
-          <span>Modo daltónico</span>
-          <select value={prefs.colorMode} onChange={(e) => update({ colorMode: e.target.value as any })}>
-            <option value="normal">Normal</option><option value="daltonico">Daltónico</option>
-          </select>
-        </label>
-        <label className="a-form__campo">
-          <span>Apariencia</span>
-          <select value={prefs.appearance} onChange={(e) => update({ appearance: e.target.value as any })}>
-            <option value="normal">Original</option><option value="glass">Glassmorfismo</option><option value="contrast">Alto contraste</option>
-          </select>
-        </label>
-        <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={() => update({})}>Aplicar accesibilidad</button>
-      </section>
-      <button type="button" className="a-btn a-btn--fantasma a-profile-logout" onClick={onSalir}>Cerrar sesión</button>
-    </main>
-  </>
-}
+/* ---------------- Bandeja (colores 🔴🟢 corregidos) ---------------- */
 
 function Bandeja({ solicitudes, onVer, onSalir, onAjustes }: {
-  solicitudes: Solicitud[]
-  onVer: (id: string) => void
-  onSalir: () => void
-  onAjustes: () => void
+  solicitudes: Solicitud[]; onVer: (id: string) => void; onSalir: () => void; onAjustes: () => void
 }) {
   const nuevas = solicitudes.filter((s) => s.estado === 'enviada').length
   const respondidas = solicitudes.filter((s) => s.estado === 'respondida').length
@@ -242,14 +122,40 @@ function Bandeja({ solicitudes, onVer, onSalir, onAjustes }: {
           <div className="a-lista">
             <h2 className="a-lista__titulo">Solicitudes <span>{solicitudes.length}</span></h2>
             {solicitudes.map((s) => {
-              const color = (s.estado === 'pagada' || s.estado === 'aceptada') ? '#18a150' : (s.estado === 'respondida') ? '#f5a623' : '#e74c3c'
+              const esVerde = s.estado === 'pagada' || s.estado === 'aceptada'
+              const esNaranja = s.estado === 'respondida'
+              const color = esVerde ? '#18a150' : esNaranja ? '#f5a623' : '#e74c3c'
               return (
-                <button key={s.id} type="button" className={`a-sol ${s.estado === 'enviada' ? 'is-nueva' : ''}`} style={{ borderLeft: `8px solid ${color}` }} onClick={() => onVer(s.id)}>
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`a-sol ${s.estado === 'enviada' ? 'is-nueva' : ''}`}
+                  style={{
+                    borderLeft: `10px solid ${color}`,
+                    boxShadow: `inset 6px 0 0 ${color}, 0 4px 12px rgba(0,0,0,0.15)`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                  }}
+                  onClick={() => onVer(s.id)}
+                >
                   <span className="a-sol__miniatura a-sol__miniatura--naranja"><IcPlay size={20} /></span>
                   <span className="a-sol__cuerpo">
-                    <span className="a-sol__top"><b>{s.clienteNombre} · #{s.id.slice(-4).toUpperCase()}</b><ChipEstado estado={s.estado} /></span>
+                    <span className="a-sol__top">
+                      <b>{s.clienteNombre} · #{s.id.slice(-4).toUpperCase()}</b>
+                      <ChipEstado estado={s.estado} />
+                    </span>
                     <small>{hace(s.creadaEn)}{s.precio ? ` · ${clp(s.precio)}` : ' · sin cotizar'}</small>
                   </span>
+                  <span style={{
+                    display: 'inline-block',
+                    width: 18,
+                    height: 18,
+                    borderRadius: '50%',
+                    background: color,
+                    boxShadow: `0 0 10px ${color}, 0 0 20px ${color}`,
+                    flexShrink: 0,
+                  }} />
                   <IcFlecha size={20} />
                 </button>
               )
@@ -261,23 +167,16 @@ function Bandeja({ solicitudes, onVer, onSalir, onAjustes }: {
   )
 }
 
-/* ---------------- Detalle del técnico con adjuntos múltiples ---------------- */
+/* ---------------- Detalle del técnico ---------------- */
 
-function DetalleTecnico({
-  solicitud, onVolver, onResponder,
-}: {
-  solicitud?: Solicitud & { adjuntos?: Adjunto[] }
-  onVolver: () => void
-  onResponder: () => void
+function DetalleTecnico({ solicitud, onVolver, onResponder }: {
+  solicitud?: Solicitud & { adjuntos?: Adjunto[] }; onVolver: () => void; onResponder: () => void
 }) {
-  if (!solicitud) {
-    return (<main className="a-main"><Volver onIr={onVolver} /><Vacio titulo="Solicitud no encontrada" texto="Vuelve a la bandeja." /></main>)
-  }
+  if (!solicitud) return <main className="a-main"><Volver onIr={onVolver} /><Vacio titulo="Solicitud no encontrada" texto="Vuelve a la bandeja." /></main>
 
   const statusMap: 'red' | 'green' = (solicitud.estado === 'pagada' || solicitud.estado === 'aceptada') ? 'green' : 'red'
   const lat = (solicitud as any).latCliente as number | null | undefined
   const lng = (solicitud as any).lngCliente as number | null | undefined
-
   const adjuntos = (solicitud.adjuntos || []) as Adjunto[]
   const adjVideos = adjuntos.filter((a) => a.kind === 'video')
   const adjFotos = adjuntos.filter((a) => a.kind === 'photo')
@@ -315,7 +214,9 @@ function DetalleTecnico({
         {lat != null && lng != null ? (
           <section className="a-bloque">
             <h2 className="a-bloque__titulo"><span>📍</span> Ubicación del cliente</h2>
-            {statusMap === 'green' ? <p className="a-bloque__pie" style={{ marginBottom: 8 }}>🟢 Ya aceptada / pagada</p> : <p className="a-bloque__pie" style={{ marginBottom: 8 }}>🔴 Pendiente de reparación</p>}
+            {statusMap === 'green'
+              ? <p className="a-bloque__pie" style={{ marginBottom: 8, color: '#18a150', fontWeight: 800 }}>🟢 Ya aceptada / pagada</p>
+              : <p className="a-bloque__pie" style={{ marginBottom: 8, color: '#e74c3c', fontWeight: 800 }}>🔴 Pendiente de reparación</p>}
             <MapView lat={lat} lng={lng} status={statusMap} />
           </section>
         ) : (
@@ -380,11 +281,7 @@ function FotoAdjunta({ mediaId }: { mediaId: string }) {
 /* ---------------- Cotizador ---------------- */
 
 function Cotizador({ precio, domicilio, onPrecio, onCancelar, onEnviar }: {
-  precio: number
-  domicilio: number
-  onPrecio: (n: number) => void
-  onCancelar: () => void
-  onEnviar: () => void | Promise<void>
+  precio: number; domicilio: number; onPrecio: (n: number) => void; onCancelar: () => void; onEnviar: () => void | Promise<void>
 }) {
   const [enviando, setEnviando] = useState(false)
   const [errorEnvio, setErrorEnvio] = useState('')
@@ -395,7 +292,6 @@ function Cotizador({ precio, domicilio, onPrecio, onCancelar, onEnviar }: {
     catch (error) { setErrorEnvio(error instanceof Error ? error.message : 'No se pudo enviar. Toca "Intentar de nuevo".') }
     finally { setEnviando(false) }
   }
-
   return (
     <div className="a-cotizador" role="dialog" aria-modal="true" aria-label="Poner el precio">
       <header className="a-cotizador__cab">
@@ -413,7 +309,71 @@ function Cotizador({ precio, domicilio, onPrecio, onCancelar, onEnviar }: {
   )
 }
 
-/* ---------------- Tienda del técnico ---------------- */
+/* ---------------- Tienda, Tarifas, Informes, Usuarios, Videos, Pagos, Finanzas, Logs ---------------- */
+
+function GananciasTecnico({ cargar, onAjustes }: { cargar: () => Promise<TechEarnings>; onAjustes: () => void }) {
+  const [datos, setDatos] = useState<TechEarnings | null>(null)
+  useEffect(() => { void cargar().then(setDatos).catch(() => setDatos(null)) }, [cargar])
+  return <>
+    <AppBar sub="Resumen" titulo="Mis ganancias" avatar={avatar} accion={<button type="button" className="a-rol-btn a-rol-btn--gear" onClick={onAjustes} aria-label="Abrir configuración" title="Configuración"><IcAjustes size={25} /></button>} />
+    <main className="a-main">
+      {datos ? <section className="a-bloque a-earnings">
+        <div className="a-admin-linea"><span>Total cobrado</span><strong>{clp(N(datos.bruto))}</strong></div>
+        <div className="a-admin-linea"><span>Comisión desarrollador · 10% configurable</span><strong>− {clp(N(datos.comision))}</strong></div>
+        <div className="a-admin-linea"><span>Reserva impuestos / permisos</span><strong>{datos.reserva !== undefined ? `− ${clp(N(datos.reserva))}` : 'No informada'}</strong></div>
+        <div className="a-earnings__neto"><span>Mi ganancia neta</span><strong>{clp(N(datos.neto))}</strong></div>
+      </section> : <Vacio titulo="Ganancias no disponibles" texto="No se pudo cargar el resumen." icono={<span aria-hidden="true">$</span>} />}
+    </main>
+  </>
+}
+
+function PerfilTecnico({ user, onVolver, onSalir }: { user: AppUser; onVolver: () => void; onSalir: () => void }) {
+  const etiquetaRol = user.role === 'admin' ? 'DESARROLLADOR' : 'TÉCNICO'
+  const { prefs, update } = usePrefs()
+  return <>
+    <AppBar sub="Configuración" titulo="Mi perfil" avatar={avatar} />
+    <main className="a-main">
+      <Volver onIr={onVolver} />
+      <section className="a-bloque a-tech-profile">
+        <img src={avatar} alt="" />
+        <h2>{user.name || etiquetaRol}</h2>
+        <p>{user.email}</p>
+        <span>{etiquetaRol}</span>
+      </section>
+      <section className="a-bloque">
+        <h2 className="a-bloque__titulo"><span>⚙</span> Accesibilidad</h2>
+        <label className="a-form__campo">
+          <span>Tamaño de letra</span>
+          <select value={prefs.fontSize} onChange={(e) => update({ fontSize: e.target.value as any })}>
+            <option value="normal">Normal</option><option value="grande">Grande</option><option value="muy-grande">Muy grande</option>
+          </select>
+        </label>
+        <label className="a-form__campo">
+          <span>Modo daltónico</span>
+          <select value={prefs.colorMode} onChange={(e) => update({ colorMode: e.target.value as any })}>
+            <option value="normal">Normal</option><option value="daltonico">Daltónico</option>
+          </select>
+        </label>
+        <label className="a-form__campo">
+          <span>Apariencia</span>
+          <select value={prefs.appearance} onChange={(e) => update({ appearance: e.target.value as any })}>
+            <option value="normal">Original</option><option value="glass">Glassmorfismo</option><option value="contrast">Alto contraste</option>
+          </select>
+        </label>
+        <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={() => update({})}>Aplicar accesibilidad</button>
+        <button type="button" className="a-btn a-btn--fantasma" onClick={async () => {
+          const { pedirPermisoNotificaciones } = await import('../notifications')
+          await pedirPermisoNotificaciones()
+          if ('vibrate' in navigator) navigator.vibrate([200, 100, 200])
+          alert('Notificaciones y vibración activadas')
+        }}>
+          🔔 Activar notificaciones y vibración
+        </button>
+      </section>
+      <button type="button" className="a-btn a-btn--fantasma a-profile-logout" onClick={onSalir}>Cerrar sesión</button>
+    </main>
+  </>
+}
 
 function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
   const { productos, agregarProducto, actualizarProducto, quitarProducto } = useApp()
@@ -428,15 +388,12 @@ function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
   const [errorPublicar, setErrorPublicar] = useState('')
   const inputRef = useRef<HTMLInputElement | null>(null)
   const aviso = useAviso()
-
   const listo = nombre.trim().length > 1 && marca.trim().length > 1 && precio > 0 && stock >= 0 && Boolean(foto)
-
   const elegirFoto = (file: File) => {
     const lector = new FileReader()
     lector.onload = () => setFoto(String(lector.result))
     lector.readAsDataURL(file)
   }
-
   const publicar = async () => {
     if (!listo || publicando) return
     setPublicando(true); setErrorPublicar('')
@@ -445,10 +402,9 @@ function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
       setNombre(''); setMarca(''); setPrecio(0); setStock(0); setFoto(''); setAbierto(false)
       aviso.mostrar('Repuesto publicado en la tienda')
     } catch (error) {
-      setErrorPublicar(error instanceof Error ? `${error.message} Puedes tocar "Intentar de nuevo".` : 'No se pudo publicar. Toca "Intentar de nuevo".')
+      setErrorPublicar(error instanceof Error ? `${error.message} Puedes tocar "Intentar de nuevo".` : 'No se pudo publicar.')
     } finally { setPublicando(false) }
   }
-
   return (
     <>
       <AppBar sub="Gestión" titulo="Mi tienda" accion={<button type="button" className="a-rol-btn a-rol-btn--gear" onClick={onAjustes} aria-label="Abrir configuración" title="Configuración"><IcAjustes size={25} /></button>} />
@@ -468,7 +424,6 @@ function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
           ))}
         </div>
       </main>
-
       <Hoja abierta={abierto} onCerrar={() => setAbierto(false)} titulo="Nuevo repuesto">
         <div className="a-form">
           <button type="button" className="a-form__foto" onClick={() => inputRef.current?.click()}>
@@ -503,8 +458,6 @@ function TiendaTecnico({ onAjustes }: { onAjustes: () => void }) {
   )
 }
 
-/* ---------------- Tarifas ---------------- */
-
 function TarifasAdmin({ tarifas, guardar }: { tarifas: Tarifas; guardar: (tarifas: Tarifas) => Promise<void> }) {
   const [domicilio, setDomicilio] = useState(tarifas.domicilio)
   const [reparacion, setReparacion] = useState(tarifas.reparacion)
@@ -513,8 +466,8 @@ function TarifasAdmin({ tarifas, guardar }: { tarifas: Tarifas; guardar: (tarifa
   useEffect(() => { setDomicilio(tarifas.domicilio); setReparacion(tarifas.reparacion) }, [tarifas])
   const guardarCambios = async () => {
     setGuardando(true)
-    try { await guardar({ domicilio, reparacion }); aviso.mostrar('Tarifas guardadas para nuevas cotizaciones') }
-    catch (error) { aviso.mostrar(error instanceof Error ? error.message : 'No se pudieron guardar las tarifas') }
+    try { await guardar({ domicilio, reparacion }); aviso.mostrar('Tarifas guardadas') }
+    catch (error) { aviso.mostrar(error instanceof Error ? error.message : 'No se pudieron guardar') }
     finally { setGuardando(false) }
   }
   return (
@@ -522,10 +475,10 @@ function TarifasAdmin({ tarifas, guardar }: { tarifas: Tarifas; guardar: (tarifa
       <AppBar sub="Administrador" titulo="Tarifas del servicio" />
       <main className="a-main">
         <section className="a-bloque"><h2 className="a-bloque__titulo"><span>1</span> Domicilio</h2>
-          <label className="a-form__campo"><span>Valor de visita ($ CLP)</span><input type="number" min="0" step="1000" value={domicilio} onChange={(event) => setDomicilio(Math.max(0, Number(event.target.value)))} /></label>
+          <label className="a-form__campo"><span>Valor de visita ($ CLP)</span><input type="number" min="0" step="1000" value={domicilio} onChange={(e) => setDomicilio(Math.max(0, Number(e.target.value)))} /></label>
         </section>
         <section className="a-bloque"><h2 className="a-bloque__titulo"><span>2</span> Reparación</h2>
-          <label className="a-form__campo"><span>Valor inicial sugerido ($ CLP)</span><input type="number" min="0" step="1000" value={reparacion} onChange={(event) => setReparacion(Math.max(0, Number(event.target.value)))} /></label>
+          <label className="a-form__campo"><span>Valor inicial sugerido ($ CLP)</span><input type="number" min="0" step="1000" value={reparacion} onChange={(e) => setReparacion(Math.max(0, Number(e.target.value)))} /></label>
           <p className="a-bloque__pie">El técnico puede ajustar el valor de cada trabajo al cotizar.</p>
         </section>
         <button type="button" className="a-btn a-btn--naranja a-btn--gigante" disabled={guardando} onClick={guardarCambios}>{guardando ? 'Guardando…' : 'Guardar tarifas'}</button>
@@ -535,8 +488,6 @@ function TarifasAdmin({ tarifas, guardar }: { tarifas: Tarifas; guardar: (tarifa
   )
 }
 
-/* ---------------- Informes ---------------- */
-
 function InformesAdmin({ cargar }: { cargar: () => Promise<Informe> }) {
   const [data, setData] = useState<Informe | null>(null)
   const [error, setError] = useState('')
@@ -544,7 +495,7 @@ function InformesAdmin({ cargar }: { cargar: () => Promise<Informe> }) {
   const actualizar = async () => {
     setActualizando(true)
     try { setData(await cargar()); setError('') }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo cargar el informe') }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo cargar') }
     finally { setActualizando(false) }
   }
   useEffect(() => { void actualizar() }, [])
@@ -573,8 +524,6 @@ function InformesAdmin({ cargar }: { cargar: () => Promise<Informe> }) {
   )
 }
 
-/* ---------------- Usuarios / Equipo ---------------- */
-
 function UsuariosAdmin() {
   const { listarEquipo, guardarMiembro, quitarMiembro } = useApp()
   const [miembros, setMiembros] = useState<TeamMember[]>([])
@@ -584,22 +533,19 @@ function UsuariosAdmin() {
   const aviso = useAviso()
   const cargar = async () => setMiembros(await listarEquipo())
   useEffect(() => { void cargar().catch((e) => aviso.mostrar(e instanceof Error ? e.message : 'No se pudo cargar el equipo')) }, [])
-
   const asignar = async (event: FormEvent) => {
-    event.preventDefault()
-    setOcupado(true)
-    try { await guardarMiembro(email.trim(), role); setEmail(''); await cargar(); aviso.mostrar('Acceso de equipo guardado') }
-    catch (e) { aviso.mostrar(e instanceof Error ? e.message : 'No se pudo guardar el acceso') }
+    event.preventDefault(); setOcupado(true)
+    try { await guardarMiembro(email.trim(), role); setEmail(''); await cargar(); aviso.mostrar('Acceso guardado') }
+    catch (e) { aviso.mostrar(e instanceof Error ? e.message : 'No se pudo guardar') }
     finally { setOcupado(false) }
   }
   const retirar = async (member: TeamMember) => {
     if (member.principal || !window.confirm(`¿Retirar el acceso de ${member.email}?`)) return
     setOcupado(true)
     try { await quitarMiembro(member.email); await cargar(); aviso.mostrar('Acceso retirado') }
-    catch (e) { aviso.mostrar(e instanceof Error ? e.message : 'No se pudo retirar el acceso') }
+    catch (e) { aviso.mostrar(e instanceof Error ? e.message : 'No se pudo retirar') }
     finally { setOcupado(false) }
   }
-
   return (
     <>
       <AppBar sub="Administración de accesos" titulo="Equipo" />
@@ -607,7 +553,7 @@ function UsuariosAdmin() {
         <section className="a-bloque">
           <h2 className="a-bloque__titulo"><span>+</span> Agregar persona</h2>
           <form className="a-team-form" onSubmit={(event) => void asignar(event)}>
-            <label className="a-form__campo"><span>Correo</span><input type="email" required maxLength={320} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="persona@correo.cl" /></label>
+            <label className="a-form__campo"><span>Correo</span><input type="email" required maxLength={320} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="persona@correo.cl" /></label>
             <label className="a-form__campo"><span>Rol</span><select value="tecnico" disabled><option value="tecnico">Técnico</option></select></label>
             <button className="a-btn a-btn--naranja a-btn--gigante" type="submit" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Agregar al equipo'}</button>
           </form>
@@ -616,8 +562,7 @@ function UsuariosAdmin() {
           <h2 className="a-bloque__titulo"><span>{miembros.length}</span> Personas autorizadas</h2>
           {miembros.map((member) => (
             <article className="a-team-member" key={member.email}>
-              <div className="a-team-member__info"><b>{member.nombre || member.email}</b><small>{member.email}</small><small>{member.registrado ? 'Cuenta activa' : 'Pendiente de primer inicio de sesión'}</small></div>
-              <label className="a-team-member__role"><span>Rol</span><select aria-label={`Rol de ${member.email}`} value="tecnico" disabled><option value="tecnico">Técnico</option></select></label>
+              <div className="a-team-member__info"><b>{member.nombre || member.email}</b><small>{member.email}</small><small>{member.registrado ? 'Cuenta activa' : 'Pendiente de primer inicio'}</small></div>
               <button className="a-team-member__remove" type="button" disabled={ocupado || member.principal} onClick={() => void retirar(member)}>{member.principal ? 'Principal' : 'Quitar'}</button>
             </article>
           ))}
@@ -628,8 +573,6 @@ function UsuariosAdmin() {
   )
 }
 
-/* ---------------- Videos Admin ---------------- */
-
 function VideosAdmin({ cargar }: { cargar: () => Promise<AdminMedia[]> }) {
   const [items, setItems] = useState<AdminMedia[]>([])
   const [ahora, setAhora] = useState(Date.now())
@@ -638,16 +581,15 @@ function VideosAdmin({ cargar }: { cargar: () => Promise<AdminMedia[]> }) {
   const actualizar = async () => {
     setOcupado(true)
     try { setItems(await cargar()); setError('') }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo cargar la lista') }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo cargar') }
     finally { setOcupado(false) }
   }
   useEffect(() => { void actualizar(); const timer = window.setInterval(() => setAhora(Date.now()), 30_000); return () => window.clearInterval(timer) }, [])
   return <>
     <AppBar sub="Privados · acceso con vencimiento" titulo="Videos temporales" />
     <main className="a-main">
-      <section className="a-bloque"><p className="a-bloque__pie">El acceso en la app vence cinco días después de la carga.</p></section>
       {error ? <div className="a-resultado a-resultado--no"><b>No se cargaron los videos</b><span>{error}</span></div> : null}
-      {!items.length && !error ? <Vacio titulo={ocupado ? 'Cargando videos' : 'Sin videos registrados'} texto="Los videos de solicitudes y respuestas aparecerán aquí." icono={<IcCamara size={42} />} /> : null}
+      {!items.length && !error ? <Vacio titulo={ocupado ? 'Cargando videos' : 'Sin videos registrados'} texto="Los videos aparecerán aquí." icono={<IcCamara size={42} />} /> : null}
       <div className="a-lista">
         {items.map((item) => {
           const remaining = item.venceEn - ahora
@@ -659,8 +601,6 @@ function VideosAdmin({ cargar }: { cargar: () => Promise<AdminMedia[]> }) {
             <div className="a-sol__top"><b>{item.cliente || 'Solicitud'} · {item.tipo === 'client-video' ? 'Falla' : 'Respuesta LSCh'}</b><span className={`a-chip ${expired ? 'a-chip--rechazada' : 'a-chip--enviada'}`}>{expired ? 'Vencido' : `${dias}d ${horas}h ${minutos}m`}</span></div>
             <small>Cargado {new Date(item.creadoEn).toLocaleString('es-CL')} · {Math.floor(item.duracion / 60)}:{String(item.duracion % 60).padStart(2, '0')}</small>
             {item.solicitudId ? <Reproductor videoId={item.id} /> : <p className="a-bloque__pie">Aún no asociado a una solicitud.</p>}
-            {!expired && item.solicitudId ? <DescargaVideo videoId={item.id} /> : null}
-            {item.descargadoEn ? <small>Descarga solicitada {new Date(item.descargadoEn).toLocaleString('es-CL')}</small> : <small>Sin descarga registrada</small>}
           </article>
         })}
       </div>
@@ -669,8 +609,6 @@ function VideosAdmin({ cargar }: { cargar: () => Promise<AdminMedia[]> }) {
   </>
 }
 
-/* ---------------- Pagos Admin ---------------- */
-
 function PagosAdmin({ cargar }: { cargar: () => Promise<AdminPayment[]> }) {
   const [items, setItems] = useState<AdminPayment[]>([])
   const [error, setError] = useState('')
@@ -678,7 +616,7 @@ function PagosAdmin({ cargar }: { cargar: () => Promise<AdminPayment[]> }) {
   const actualizar = async () => {
     setOcupado(true)
     try { setItems(await cargar()); setError('') }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudieron cargar los pagos') }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudieron cargar') }
     finally { setOcupado(false) }
   }
   useEffect(() => { void actualizar() }, [])
@@ -687,20 +625,18 @@ function PagosAdmin({ cargar }: { cargar: () => Promise<AdminPayment[]> }) {
     <AppBar sub="Mercado Pago · referencias de pago" titulo="Pagos y comprobantes" />
     <main className="a-main">
       {error ? <div className="a-resultado a-resultado--no"><b>No se cargaron los pagos</b><span>{error}</span></div> : null}
-      {!items.length && !error ? <Vacio titulo={ocupado ? 'Cargando pagos' : 'Sin pagos registrados'} texto="Las transacciones iniciadas aparecerán aquí." icono={<span>$</span>} /> : null}
+      {!items.length && !error ? <Vacio titulo={ocupado ? 'Cargando pagos' : 'Sin pagos registrados'} texto="Las transacciones aparecerán aquí." icono={<span>$</span>} /> : null}
       <div className="a-lista">
         {items.map((item) => <article className="a-bloque a-admin-pago" key={item.id}>
           <div className="a-sol__top"><b>{item.cliente || 'Cliente'}</b><span className={`a-chip ${item.estado === 'authorized' ? 'a-chip--pagada' : 'a-chip--enviada'}`}>{etiqueta(item.estado)}</span></div>
           <strong className="a-cotizacion__num">{clp(N(item.monto))}</strong>
-          <small>{item.tipo === 'reparacion' ? 'Reparación' : 'Compra de repuestos'} · {new Date(item.creadoEn).toLocaleString('es-CL')}</small>
+          <small>{item.tipo === 'reparacion' ? 'Reparación' : 'Tienda'} · {new Date(item.creadoEn).toLocaleString('es-CL')}</small>
         </article>)}
       </div>
       <button type="button" className="a-btn a-btn--fantasma a-btn--gigante" disabled={ocupado} onClick={() => void actualizar()}>{ocupado ? 'Actualizando…' : 'Actualizar pagos'}</button>
     </main>
   </>
 }
-
-/* ---------------- Finanzas Admin ---------------- */
 
 function FinanzasAdmin({ cargar }: { cargar: (month: string) => Promise<AdminFinance> }) {
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7))
@@ -711,7 +647,7 @@ function FinanzasAdmin({ cargar }: { cargar: (month: string) => Promise<AdminFin
     let activo = true
     setCargando(true); setData(null)
     void cargar(month).then((result) => { if (activo) { setData(result); setError('') } })
-      .catch((reason) => { if (activo) setError(reason instanceof Error ? reason.message : 'No se pudo cargar Finanzas') })
+      .catch((reason) => { if (activo) setError(reason instanceof Error ? reason.message : 'No se pudo cargar') })
       .finally(() => { if (activo) setCargando(false) })
     return () => { activo = false }
   }, [cargar, month])
@@ -719,19 +655,19 @@ function FinanzasAdmin({ cargar }: { cargar: (month: string) => Promise<AdminFin
   const descargarCsv = async () => {
     try {
       const response = await authenticatedFetch(csvUrl)
-      if (!response.ok) { const data = await response.json().catch(() => ({})) as { error?: string }; throw new Error(data.error || 'No se pudo descargar el reporte') }
+      if (!response.ok) throw new Error('No se pudo descargar el reporte')
       const url = URL.createObjectURL(await response.blob())
       const anchor = document.createElement('a')
       anchor.href = url; anchor.download = `donsordo-finanzas-${month}.csv`
       document.body.appendChild(anchor); anchor.click(); anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo descargar el reporte') }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo descargar') }
   }
   return <>
     <AppBar sub="Acceso exclusivo" titulo="Finanzas" />
     <main className="a-main">
-      <label className="a-form__campo"><span>Mes del reporte</span><input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>
-      {error ? <div className="a-resultado a-resultado--no" role="alert"><b>No se cargaron las finanzas</b><span>{error}</span></div> : null}
+      <label className="a-form__campo"><span>Mes del reporte</span><input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></label>
+      {error ? <div className="a-resultado a-resultado--no"><b>No se cargaron las finanzas</b><span>{error}</span></div> : null}
       {cargando && !data ? <div className="a-espera"><span className="a-spinner" /><b>Cargando</b></div> : null}
       {data ? <>
         <div className="a-stats">
@@ -739,17 +675,11 @@ function FinanzasAdmin({ cargar }: { cargar: (month: string) => Promise<AdminFin
           <div className="a-stat a-stat--naranja"><strong>{clp(N((data as any).montoTotal ?? (data as any).totalCobrado))}</strong><span>Total cobrado</span></div>
           <div className="a-stat a-stat--verde"><strong>{clp(N((data as any).saldoDueno ?? (data as any).netoTecnicos ?? (data as any).netoTecnico))}</strong><span>Saldo dueño</span></div>
         </div>
-        <section className="a-bloque"><h2 className="a-bloque__titulo"><span>$</span> Comisión del desarrollador</h2>
-          <div className="a-admin-linea"><span>Porcentaje para nuevos pagos</span><strong>{N(data.porcentajeConfigurado)}%</strong></div>
-          <div className="a-admin-linea"><span>Total del mes</span><strong>{clp(N((data as any).comisionDesarrollador ?? (data as any).totalComision))}</strong></div>
-        </section>
         <button className="a-btn a-btn--naranja a-btn--gigante" type="button" onClick={() => void descargarCsv()}>Descargar Reporte Mensual (CSV)</button>
       </> : null}
     </main>
   </>
 }
-
-/* ---------------- Logs Admin ---------------- */
 
 function LogsAdmin({ cargar }: { cargar: () => Promise<AdminLog[]> }) {
   const [items, setItems] = useState<AdminLog[]>([])
@@ -758,7 +688,7 @@ function LogsAdmin({ cargar }: { cargar: () => Promise<AdminLog[]> }) {
   const actualizar = async () => {
     setCargando(true)
     try { setItems(await cargar()); setError('') }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo cargar el registro') }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo cargar') }
     finally { setCargando(false) }
   }
   useEffect(() => { void actualizar() }, [])
@@ -766,7 +696,7 @@ function LogsAdmin({ cargar }: { cargar: () => Promise<AdminLog[]> }) {
     <AppBar sub="Privado" titulo="Registro de errores" />
     <main className="a-main">
       {error ? <div className="a-resultado a-resultado--no"><b>No se pudo abrir el registro</b><span>{error}</span></div> : null}
-      {!items.length && !error ? <Vacio titulo={cargando ? 'Cargando registro' : 'Sin errores registrados'} texto="Los errores del backend aparecerán aquí." /> : null}
+      {!items.length && !error ? <Vacio titulo={cargando ? 'Cargando registro' : 'Sin errores registrados'} texto="Los errores aparecerán aquí." /> : null}
       {items.map((item) => <article className="a-bloque" key={item.id}>
         <div className="a-sol__top"><b>{item.responsable}</b><small>{new Date(item.fecha).toLocaleString('es-CL')}</small></div>
         <p className="a-bloque__pie">Área: {item.area}</p>
