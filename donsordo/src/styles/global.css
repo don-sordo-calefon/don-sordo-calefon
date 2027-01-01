@@ -95,3 +95,112 @@ html[data-appearance="contrast"] .a-cta {
   border: 1px solid rgba(255, 255, 255, 0.35) !important;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
 }
+/* ===== LOGO GRANDE estilo marketplace ===== */
+.a-bar__avatar {
+  width: 110px !important;
+  height: 110px !important;
+  min-width: 110px !important;
+  min-height: 110px !important;
+  border-radius: 20px !important;
+  object-fit: contain !important;
+  background: #fff !important;
+  padding: 4px !important;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+}
+@media (max-width: 480px) {
+  .a-bar__avatar { width: 96px !important; height: 96px !important; }
+}
+.a-bar__titulo { font-size: 1.25rem; line-height: 1.15; }
+.a-bar__sub { font-size: 0.72rem; letter-spacing: 0.08em; }
+
+/* ===== PERFIL BIEN AJUSTADO ===== */
+.a-profile-form { display: grid; gap: 16px; }
+.a-profile-form .a-bloque { border-radius: 22px; box-shadow: 0 6px 24px rgba(0,0,0,0.08); }
+.a-profile-form .a-form__campo { margin-bottom: 12px; }
+.a-profile-form .a-form__campo > span { font-weight: 700; font-size: 13px; opacity: 0.8; margin-bottom: 4px; display: block; }
+.a-profile-form input, .a-profile-form textarea, .a-profile-form select {
+  width: 100%; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid rgba(0,0,0,0.15); font-size: 15px; background: #fff; color: #111;
+}
+.a-profile-form__fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* ===== 5 APARIENCIAS ===== */
+
+/* 1. Original (nada extra) */
+
+/* 2. Glass claro */
+html[data-appearance="glass"] body {
+  background: linear-gradient(135deg, #e8f0ff, #fff5eb) !important;
+  color: #0a1b33 !important;
+}
+html[data-appearance="glass"] .a-bloque,
+html[data-appearance="glass"] .a-sol,
+html[data-appearance="glass"] .a-bar,
+html[data-appearance="glass"] .a-hero {
+  background: rgba(255,255,255,0.55) !important;
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgba(255,255,255,0.7) !important;
+  box-shadow: 0 8px 30px rgba(10,27,51,0.12);
+  color: #0a1b33 !important;
+}
+
+/* 3. Glass oscuro */
+html[data-appearance="glass-dark"] body {
+  background: linear-gradient(135deg, #0b1320, #1a2238) !important;
+  color: #f5f7fb !important;
+}
+html[data-appearance="glass-dark"] .a-bloque,
+html[data-appearance="glass-dark"] .a-sol,
+html[data-appearance="glass-dark"] .a-bar,
+html[data-appearance="glass-dark"] .a-hero {
+  background: rgba(255,255,255,0.08) !important;
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid rgba(255,255,255,0.18) !important;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.45);
+  color: #f5f7fb !important;
+}
+
+/* 4. Darth Vader (negro + rojo neón) */
+html[data-appearance="darth"] body {
+  background: #000 !important;
+  color: #f5f5f5 !important;
+}
+html[data-appearance="darth"] .a-bloque,
+html[data-appearance="darth"] .a-sol,
+html[data-appearance="darth"] .a-bar,
+html[data-appearance="darth"] .a-hero {
+  background: #0a0a0a !important;
+  color: #f5f5f5 !important;
+  border: 2px solid #ff1e1e !important;
+  box-shadow: 0 0 18px #ff1e1e, 0 0 36px rgba(255,30,30,0.5) !important;
+}
+html[data-appearance="darth"] .a-btn--naranja,
+html[data-appearance="darth"] .a-cta {
+  background: #ff1e1e !important;
+  color: #000 !important;
+  border: 2px solid #fff !important;
+  box-shadow: 0 0 20px #ff1e1e !important;
+}
+
+/* 5. Naranja neón */
+html[data-appearance="orange"] body {
+  background: radial-gradient(circle at 20% 0%, #2a1200, #000) !important;
+  color: #fff !important;
+}
+html[data-appearance="orange"] .a-bloque,
+html[data-appearance="orange"] .a-sol,
+html[data-appearance="orange"] .a-bar,
+html[data-appearance="orange"] .a-hero {
+  background: rgba(255,107,26,0.12) !important;
+  color: #fff !important;
+  border: 2px solid #ff6b1a !important;
+  box-shadow: 0 0 20px #ff6b1a !important;
+}
+html[data-appearance="orange"] .a-btn--naranja,
+html[data-appearance="orange"] .a-cta {
+  background: #ff6b1a !important;
+  color: #000 !important;
+  box-shadow: 0 0 22px #ff6b1a, 0 0 44px #ff6b1a !important;
+}
