@@ -503,4 +503,213 @@ function Detalle({ solicitud, onVolver, onGrabar, onDecidir, onPagar }: {
                 <button type="button" className="a-decision__btn a-decision__btn--si" onClick={() => onDecidir(solicitud.id, 'aceptada')}><IcCheck size={30} /> ACEPTAR</button>
                 <button type="button" className="a-decision__btn a-decision__btn--no" onClick={() => onDecidir(solicitud.id, 'rechazada')}><IcCerrarSimple /> RECHAZAR</button>
               </div>
-            ) :
+            ) : null}
+
+            {solicitud.estado === 'aceptada' ? (
+              <div className="a-resultado a-resultado--ok">
+                <IcCheck size={34} /><b>Presupuesto aceptado</b>
+                {efectivo ? (
+                  <><span>Pagas en efectivo al técnico</span><button type="button" className="a-btn a-btn--fantasma" onClick={cambiarAMercadoPago}>Cambiar a Mercado Pago</button></>
+                ) : (
+                  <><span>Elige cómo pagar</span>
+                    <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={pagarEfectivo}>PAGAR EN EFECTIVO AL TÉCNICO</button>
+                    <button type="button" className="a-btn a-btn--fantasma a-btn--gigante" onClick={() => onPagar(solicitud.id)}>PAGAR CON MERCADO PAGO</button>
+                  </>
+                )}
+              </div>
+            ) : null}
+
+            {solicitud.estado === 'pagada' ? <div className="a-resultado a-resultado--ok"><IcCheck size={34} /><b>Pago confirmado</b><span>Don Sordo coordinará la visita contigo.</span></div> : null}
+            {solicitud.estado === 'rechazada' ? (
+              <div className="a-resultado a-resultado--no"><IcCerrarSimple /><b>Presupuesto rechazado</b><span>Puedes grabar un video nuevo cuando quieras.</span><button type="button" className="a-btn a-btn--fantasma" onClick={onGrabar}><IcCamara size={20} /> Grabar otro video</button></div>
+            ) : null}
+          </section>
+        ) : null}
+      </main>
+    </>
+  )
+}
+
+function FotoAdjunta({ mediaId }: { mediaId: string }) {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    let vivo = true
+    void (async () => {
+      try { const r = await authenticatedFetch(`/api/media/${encodeURIComponent(mediaId)}/url`); if (r.ok) { const j = await r.json(); if (vivo) setUrl(j.url) } } catch {}
+    })()
+    return () => { vivo = false }
+  }, [mediaId])
+  if (!url) return <div style={{ aspectRatio: '1 / 1', background: '#eee', borderRadius: 12 }} />
+  return <img src={url} alt="" style={{ width: '100%', borderRadius: 12, objectFit: 'cover' }} />
+}
+
+function IcCerrarSimple() {
+  return (<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>)
+}
+
+/* ---------------- PerfilCliente (mejorado) ---------------- */
+
+function PerfilCliente({ inicial, guardar, compacta = false }: { inicial: ClientProfile | null; guardar: (value: ClientProfile) => Promise<void>; compacta?: boolean }) {
+  const { prefs, update } = usePrefs()
+  const [rut, setRut] = useState(inicial?.rut || '')
+  const [nombres, setNombres] = useState(inicial?.nombres || '')
+  const [domicilio, setDomicilio] = useState(inicial?.domicilio || '')
+  const [banos, setBanos] = useState(inicial?.banos === '' || inicial?.banos === undefined ? '' : String(inicial.banos))
+  const [llaves, setLlaves] = useState(inicial?.llavesAguaCaliente === '' || inicial?.llavesAguaCaliente === undefined ? '' : String(inicial.llavesAguaCaliente))
+  const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    setGuardando(true); setError('')
+    try {
+      await guardar({ rut, nombres, domicilio, banos: Number(banos), llavesAguaCaliente: Number(llaves), latitude: inicial?.latitude ?? null, longitude: inicial?.longitude ?? null })
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'No se pudo guardar el perfil')
+    } finally { setGuardando(false) }
+  }
+
+  return (
+    <main className={`a-main ${compacta ? 'a-profile-main--compact' : ''}`}>
+      {!compacta ? <AppBar sub="Datos del domicilio" titulo="Completa tu perfil" /> : null}
+      <form className="a-profile-form" onSubmit={(event) => void submit(event)}>
+        <div className="a-bloque" style={{ padding: 18, marginBottom: 14 }}>
+          <h2 className="a-bloque__titulo"><span>👤</span> Datos personales</h2>
+          <label className="a-form__campo"><span>RUT</span><input required maxLength={12} value={rut} onChange={(e) => setRut(e.target.value)} placeholder="12.345.678-5" /></label>
+          <label className="a-form__campo"><span>Nombres y apellidos</span><input required maxLength={191} value={nombres} onChange={(e) => setNombres(e.target.value)} /></label>
+          <label className="a-form__campo"><span>Domicilio / dirección</span><textarea required maxLength={500} rows={3} value={domicilio} onChange={(e) => setDomicilio(e.target.value)} /></label>
+          <div className="a-profile-form__fila">
+            <label className="a-form__campo"><span>Baños</span><input required type="number" min="0" max="30" step="1" value={banos} onChange={(e) => setBanos(e.target.value)} /></label>
+            <label className="a-form__campo"><span>Llaves agua caliente</span><input required type="number" min="0" max="30" step="1" value={llaves} onChange={(e) => setLlaves(e.target.value)} /></label>
+          </div>
+        </div>
+
+        <div className="a-bloque" style={{ padding: 18, marginBottom: 14 }}>
+          <h2 className="a-bloque__titulo"><span>⚙</span> Accesibilidad</h2>
+          <label className="a-form__campo"><span>Tamaño de letra</span>
+            <select value={prefs.fontSize} onChange={(e) => update({ fontSize: e.target.value as any })}>
+              <option value="normal">Normal</option><option value="grande">Grande</option><option value="muy-grande">Muy grande</option>
+            </select>
+          </label>
+          <label className="a-form__campo"><span>Modo daltónico</span>
+            <select value={prefs.colorMode} onChange={(e) => update({ colorMode: e.target.value as any })}>
+              <option value="normal">Normal</option><option value="daltonico">Daltónico</option>
+            </select>
+          </label>
+          <label className="a-form__campo"><span>Apariencia</span>
+            <select value={prefs.appearance} onChange={(e) => update({ appearance: e.target.value as any })}>
+              <option value="normal">Original</option>
+              <option value="glass">Glassmorfismo claro</option>
+              <option value="glass-dark">Glassmorfismo oscuro</option>
+              <option value="darth">Darth Vader</option>
+              <option value="orange">Naranja neón</option>
+            </select>
+          </label>
+          <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={() => update({})}>Aplicar accesibilidad</button>
+          <button type="button" className="a-btn a-btn--fantasma" onClick={async () => {
+            const { pedirPermisoNotificaciones } = await import('../notifications')
+            await pedirPermisoNotificaciones()
+            if ('vibrate' in navigator) navigator.vibrate([200, 100, 200])
+            alert('Notificaciones y vibración activadas')
+          }}>🔔 Activar notificaciones y vibración</button>
+        </div>
+
+        {error ? <p className="a-auth__error" role="alert">{error}</p> : null}
+        <button className="a-btn a-btn--naranja a-btn--gigante" type="submit" disabled={guardando}>{guardando ? 'Guardando…' : inicial ? 'Guardar perfil' : 'Continuar'}</button>
+      </form>
+    </main>
+  )
+}
+
+function PagosCliente({ recibos }: { recibos: ReturnType<typeof useApp>['recibos'] }) {
+  return <>
+    <AppBar sub="Historial de cobros" titulo="Mis pagos" />
+    <main className="a-main">
+      <p className="a-bloque__pie">Consulta y descarga tus comprobantes simplificados. No son boletas tributarias SII.</p>
+      {recibos.length ? <section className="a-bloque a-receipts">
+        {recibos.map((recibo) => <a className="a-receipt-link" key={recibo.id} href={`/api/receipts/${encodeURIComponent(recibo.id)}.pdf`}>
+          <span>{recibo.codigo} · {clp(recibo.monto)} · {new Date(recibo.fecha).toLocaleDateString('es-CL')}</span><b>Descargar PDF</b>
+        </a>)}
+      </section> : <Vacio titulo="Aún no tienes pagos" texto="Tus comprobantes aparecerán aquí después de confirmar un pago." icono={<span aria-hidden="true">$</span>} />}
+    </main>
+  </>
+}
+
+/* ---------------- Tienda ---------------- */
+
+function Tienda({ productos, recibos, onAviso, onCheckout }: {
+  productos: ReturnType<typeof useApp>['productos']; recibos: ReturnType<typeof useApp>['recibos']
+  onAviso: (t: string) => void; onCheckout: (items: Array<{ id: string; cantidad: number }>) => Promise<void>
+}) {
+  const [carrito, setCarrito] = useState<Record<string, number>>({})
+  const [abierto, setAbierto] = useState(false)
+  const items = useMemo(() => productos.filter((p) => carrito[p.id]).map((p) => ({ ...p, cantidad: carrito[p.id] })), [productos, carrito])
+  const unidades = items.reduce((a, i) => a + i.cantidad, 0)
+  const total = items.reduce((a, i) => a + i.precio * i.cantidad, 0)
+  const sumar = (id: string) => setCarrito((c) => {
+    const producto = productos.find((p) => p.id === id)
+    if (!producto || (c[id] ?? 0) >= producto.stock) return c
+    return { ...c, [id]: (c[id] ?? 0) + 1 }
+  })
+
+  return (
+    <>
+      <AppBar sub="Repuestos originales" titulo="Tienda" accion={
+        <button type="button" className="a-carrito-btn" onClick={() => setAbierto(true)} aria-label="Ver carrito">
+          <IcCarrito size={24} />{unidades > 0 ? <i>{unidades}</i> : null}
+        </button>
+      } />
+      <main className="a-main a-main--tienda">
+        {productos.length === 0 ? <Vacio titulo="Tienda vacía" texto="Don Sordo todavía no publica repuestos." /> : (
+          <div className="a-productos">
+            {productos.map((p) => (
+              <article key={p.id} className="a-producto">
+                <div className="a-producto__foto">
+                  <img src={p.foto} alt={p.nombre} loading="lazy" />
+                  {carrito[p.id] ? <span className="a-producto__cant">{carrito[p.id]}</span> : null}
+                </div>
+                <div className="a-producto__cuerpo">
+                  <h3>{p.nombre}</h3>
+                  <small>{p.marca || 'Marca por confirmar'} · {p.stock > 0 ? `${p.stock} disponibles` : 'Agotado'}</small>
+                  <div className="a-producto__fila">
+                    <strong>{clp(p.precio)}</strong>
+                    <button type="button" className="a-mas" disabled={p.stock <= 0 || (carrito[p.id] || 0) >= p.stock} onClick={() => sumar(p.id)} aria-label={`Agregar ${p.nombre}`}><IcMas size={22} /></button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </main>
+
+      {unidades > 0 ? (
+        <button type="button" className="a-barra-carro" onClick={() => setAbierto(true)}>
+          <span className="a-barra-carro__num">{unidades}</span>
+          <span className="a-barra-carro__txt"><small>Total</small><b>{clp(total)}</b></span>
+          <span className="a-barra-carro__cta">Ver carrito</span>
+        </button>
+      ) : null}
+
+      <Hoja abierta={abierto} onCerrar={() => setAbierto(false)} titulo="Tu carrito">
+        {items.length === 0 ? <p className="a-hoja__vacio">Todavía no agregas repuestos.</p> : (
+          <>
+            <ul className="a-carro-lista">
+              {items.map((i) => (
+                <li key={i.id}>
+                  <img src={i.foto} alt="" />
+                  <span><b>{i.nombre}</b><small>{i.cantidad} × {clp(i.precio)}</small></span>
+                  <strong>{clp(i.cantidad * i.precio)}</strong>
+                </li>
+              ))}
+            </ul>
+            <div className="a-carro-total"><span>Total</span><strong>{clp(total)}</strong></div>
+            <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={async () => {
+              try { await onCheckout(items.map((item) => ({ id: item.id, cantidad: item.cantidad }))) }
+              catch (error) { onAviso(error instanceof Error ? error.message : 'No se pudo iniciar el pago') }
+            }}>Enviar pedido a Don Sordo</button>
+          </>
+        )}
+      </Hoja>
+    </>
+  )
+}
