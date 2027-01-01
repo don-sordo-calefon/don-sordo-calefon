@@ -106,24 +106,23 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
   }
 
   const enviarSolicitud = async () => {
-    if (videos.length === 0) { setErrorEnvio('Agrega al menos 1 video'); return }
-    if (videos.some((v) => v.seg < 60)) { setErrorEnvio('Cada video debe durar al menos 1 minuto'); return }
-    setEnviando(true); setErrorEnvio('')
-    try {
-      const videosPayload = videos.map((v) => ({ blob: v.blob, mime: v.mime, seg: v.seg }))
-      const fotosPayload = fotos.map((f) => ({ blob: f.blob, mime: f.mime }))
-      const s = await crearSolicitud(videosPayload, fotosPayload, direccionSel?.id)
-      videos.forEach((v) => URL.revokeObjectURL(v.url))
-      fotos.forEach((f) => URL.revokeObjectURL(f.url))
-      setVideos([]); setFotos([])
-      setDireccionSel(null)
-      aviso.mostrar('Video enviado a Don Sordo')
-      abrirDetalle(s.id)
-    } catch (e) {
-      setErrorEnvio(e instanceof Error ? e.message : 'No se pudo enviar la solicitud')
-    } finally { setEnviando(false) }
-  }
-
+  if (videos.length === 0) { setErrorEnvio('Agrega al menos 1 video'); return }
+  if (videos.some((v) => v.seg < 60)) { setErrorEnvio('Cada video debe durar al menos 1 minuto'); return }
+  setEnviando(true); setErrorEnvio('')
+  try {
+    await recargar() // trae perfil actualizado con lat/lng
+    const videosPayload = videos.map((v) => ({ blob: v.blob, mime: v.mime, seg: v.seg }))
+    const fotosPayload = fotos.map((f) => ({ blob: f.blob, mime: f.mime }))
+    const s = await crearSolicitud(videosPayload, fotosPayload, direccionSel?.id)
+    videos.forEach((v) => URL.revokeObjectURL(v.url))
+    fotos.forEach((f) => URL.revokeObjectURL(f.url))
+    setVideos([]); setFotos([]); setDireccionSel(null)
+    aviso.mostrar('Video enviado a Don Sordo')
+    abrirDetalle(s.id)
+  } catch (e) {
+    setErrorEnvio(e instanceof Error ? e.message : 'No se pudo enviar la solicitud')
+  } finally { setEnviando(false) }
+}
   const decidirSolicitud = async (id: string, estado: 'aceptada' | 'rechazada') => {
     await decidir(id, estado)
     aviso.mostrar(estado === 'aceptada' ? '¡Presupuesto aceptado!' : 'Presupuesto rechazado')
