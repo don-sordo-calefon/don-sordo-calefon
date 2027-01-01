@@ -204,3 +204,106 @@ html[data-appearance="orange"] .a-cta {
   color: #000 !important;
   box-shadow: 0 0 22px #ff6b1a, 0 0 44px #ff6b1a !important;
 }
+/* ===== ARREGLO 1: TEXTOS VISIBLES (NORMAL / GLASS / DARTH / ORANGE) ===== */
+
+/* Modo claro (Original y Glass claro): texto oscuro legible */
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-bloque,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-bloque__titulo,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-bloque b,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-bloque p,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-bloque span,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-bloque label,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-hero__titulo,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-hero__texto,
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-hero__sello {
+  color: #0a1b33 !important;
+}
+
+html:not([data-appearance="darth"]):not([data-appearance="orange"]):not([data-appearance="glass-dark"]) .a-hero__titulo em {
+  color: #ff6b1a !important;
+}
+
+/* Modo oscuro (Darth, Orange, Glass oscuro): títulos y textos blancos visibles */
+html[data-appearance="darth"] .a-bloque,
+html[data-appearance="darth"] .a-bloque__titulo,
+html[data-appearance="darth"] .a-bloque b,
+html[data-appearance="darth"] .a-bloque p,
+html[data-appearance="darth"] .a-bloque span,
+html[data-appearance="darth"] .a-bloque label,
+html[data-appearance="darth"] .a-bloque h2,
+html[data-appearance="darth"] .a-hero__titulo,
+html[data-appearance="darth"] .a-hero__texto,
+html[data-appearance="orange"] .a-bloque,
+html[data-appearance="orange"] .a-bloque__titulo,
+html[data-appearance="orange"] .a-bloque b,
+html[data-appearance="orange"] .a-bloque p,
+html[data-appearance="orange"] .a-bloque span,
+html[data-appearance="orange"] .a-bloque label,
+html[data-appearance="orange"] .a-bloque h2,
+html[data-appearance="glass-dark"] .a-bloque,
+html[data-appearance="glass-dark"] .a-bloque__titulo,
+html[data-appearance="glass-dark"] .a-bloque b,
+html[data-appearance="glass-dark"] .a-bloque p,
+html[data-appearance="glass-dark"] .a-bloque span,
+html[data-appearance="glass-dark"] .a-bloque label,
+html[data-appearance="glass-dark"] .a-bloque h2 {
+  color: #ffffff !important;
+}
+
+/* Inputs siempre legibles (blancos con letra oscura) */
+.a-profile-form input,
+.a-profile-form textarea,
+.a-profile-form select,
+.a-form__campo input,
+.a-form__campo textarea,
+.a-form__campo select {
+  background: #ffffff !important;
+  color: #0a1b33 !important;
+  border: 1px solid rgba(0,0,0,0.2) !important;
+}
+
+/* ===== ARREGLO 2: FORMULARIO PERFIL SIN DESBORDES ===== */
+
+.a-hoja,
+.a-hoja * {
+  box-sizing: border-box !important;
+}
+
+.a-profile-form {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: hidden !important;
+  padding: 0 2px !important;
+}
+
+.a-profile-form .a-bloque {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  padding: 14px !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+.a-profile-form input,
+.a-profile-form textarea,
+.a-profile-form select {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+}
+
+.a-profile-form__fila {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 10px !important;
+  width: 100% !important;
+}
+
+@media (max-width: 420px) {
+  .a-profile-form__fila {
+    grid-template-columns: 1fr !important;
+  }
+}
