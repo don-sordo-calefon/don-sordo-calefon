@@ -40,6 +40,12 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
 
   const [direcciones, setDirecciones] = useState<Direccion[]>([])
   const [direccionSel, setDireccionSel] = useState<Direccion | null>(null)
+  const [ubicacionActiva, setUbicacionActiva] = useState<boolean>(Boolean(perfil?.latitude != null && perfil?.longitude != null))
+  const [ubicacionMsg, setUbicacionMsg] = useState('')
+
+  useEffect(() => {
+    setUbicacionActiva(Boolean(perfil?.latitude != null && perfil?.longitude != null))
+  }, [perfil?.latitude, perfil?.longitude])
 
   useEffect(() => {
     if (!perfil?.rut) return
@@ -53,6 +59,46 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
       } catch {}
     })()
   }, [perfil?.rut])
+
+  const activarUbicacion = () => {
+    setUbicacionMsg('')
+    if (!navigator.geolocation) { setUbicacionMsg('Tu navegador no soporta ubicación'); return }
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          await guardarPerfil({
+            rut: perfil?.rut || '', nombres: perfil?.nombres || '', domicilio: perfil?.domicilio || '',
+            banos: Number(perfil?.banos || 0), llavesAguaCaliente: Number(perfil?.llavesAguaCaliente || 0),
+            latitude: pos.coords.latitude, longitude: pos.coords.longitude,
+          })
+          setUbicacionActiva(true)
+          setUbicacionMsg('✓ Ubicación activada')
+        } catch (e) {
+          setUbicacionMsg(e instanceof Error ? e.message : 'No se pudo guardar ubicación')
+        }
+      },
+      (err) => {
+        if (err.code === 1) setUbicacionMsg('Permiso denegado. Activa la ubicación en el navegador.')
+        else setUbicacionMsg('No se pudo obtener la ubicación.')
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    )
+  }
+
+  const desactivarUbicacion = async () => {
+    setUbicacionMsg('')
+    try {
+      await guardarPerfil({
+        rut: perfil?.rut || '', nombres: perfil?.nombres || '', domicilio: perfil?.domicilio || '',
+        banos: Number(perfil?.banos || 0), llavesAguaCaliente: Number(perfil?.llavesAguaCaliente || 0),
+        latitude: null, longitude: null,
+      })
+      setUbicacionActiva(false)
+      setUbicacionMsg('✓ Ubicación desactivada')
+    } catch (e) {
+      setUbicacionMsg(e instanceof Error ? e.message : 'No se pudo desactivar')
+    }
+  }
 
   useEffect(() => {
     const orderId = new URLSearchParams(window.location.search).get('mp_order')
@@ -82,25 +128,20 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
   }, [consultarPago, recargar])
 
   const abrirDetalle = (id: string) => { setDetalle(id); setTab('solicitudes') }
-
   const agregarVideo = (blob: Blob, mime: string, seg: number) => {
     if (videos.length >= 3) { aviso.mostrar('Máximo 3 videos'); return }
     const url = URL.createObjectURL(blob)
     setVideos((prev) => [...prev, { blob, mime, seg, url }])
-    setGrabando(false)
-    setErrorEnvio('')
+    setGrabando(false); setErrorEnvio('')
   }
-
   const quitarVideo = (i: number) => {
     setVideos((prev) => { const copia = [...prev]; URL.revokeObjectURL(copia[i].url); copia.splice(i, 1); return copia })
   }
-
   const agregarFoto = (file: File) => {
     if (fotos.length >= 3) { aviso.mostrar('Máximo 3 fotos'); return }
     const url = URL.createObjectURL(file)
     setFotos((prev) => [...prev, { blob: file, mime: file.type || 'image/jpeg', url }])
   }
-
   const quitarFoto = (i: number) => {
     setFotos((prev) => { const copia = [...prev]; URL.revokeObjectURL(copia[i].url); copia.splice(i, 1); return copia })
   }
@@ -110,7 +151,7 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
     if (videos.some((v) => v.seg < 60)) { setErrorEnvio('Cada video debe durar al menos 1 minuto'); return }
     setEnviando(true); setErrorEnvio('')
     try {
-      await recargar() // trae perfil actualizado con lat/lng
+      await recargar()
       const videosPayload = videos.map((v) => ({ blob: v.blob, mime: v.mime, seg: v.seg }))
       const fotosPayload = fotos.map((f) => ({ blob: f.blob, mime: f.mime }))
       const s = await crearSolicitud(videosPayload, fotosPayload, direccionSel?.id)
@@ -128,7 +169,6 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
     await decidir(id, estado)
     aviso.mostrar(estado === 'aceptada' ? '¡Presupuesto aceptado!' : 'Presupuesto rechazado')
   }
-
   const pagarReparacion = async (id: string) => {
     try { window.location.assign((await checkoutReparacion(id)).url) }
     catch (error) { aviso.mostrar(error instanceof Error ? error.message : 'No se pudo iniciar el pago') }
@@ -142,18 +182,13 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
   if (user.role === 'cliente' && !cargando && perfilIncompleto) return <PerfilCliente inicial={perfil} guardar={guardarPerfil} />
 
   const nav = (
-    <BottomNav
-      activo={tab}
-      onIr={(id) => { setDetalle(null); setTab(id as Tab) }}
-      items={[
-        { id: 'inicio', etiqueta: 'Inicio', icono: <IcInicio size={24} /> },
-        { id: 'solicitudes', etiqueta: 'Solicitudes', icono: <IcCamara size={24} />, badge: solicitudes.filter((s) => s.estado === 'respondida').length },
-        { id: 'tienda', etiqueta: 'Tienda', icono: <IcTienda size={24} /> },
-        { id: 'pagos', etiqueta: 'Mis pagos', icono: <span aria-hidden="true">$</span> },
-      ]}
-    />
+    <BottomNav activo={tab} onIr={(id) => { setDetalle(null); setTab(id as Tab) }} items={[
+      { id: 'inicio', etiqueta: 'Inicio', icono: <IcInicio size={24} /> },
+      { id: 'solicitudes', etiqueta: 'Solicitudes', icono: <IcCamara size={24} />, badge: solicitudes.filter((s) => s.estado === 'respondida').length },
+      { id: 'tienda', etiqueta: 'Tienda', icono: <IcTienda size={24} /> },
+      { id: 'pagos', etiqueta: 'Mis pagos', icono: <span aria-hidden="true">$</span> },
+    ]} />
   )
-
   const mostrarCompositor = videos.length > 0 || fotos.length > 0
 
   return (
@@ -169,18 +204,16 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
           onPerfil={() => setEditarPerfil(true)}
           nombre={perfil?.nombres || user.name}
           esAdmin={user.role !== 'cliente'}
+          ubicacionActiva={ubicacionActiva}
+          onActivarUbicacion={activarUbicacion}
+          onDesactivarUbicacion={desactivarUbicacion}
+          ubicacionMsg={ubicacionMsg}
         />
       ) : null}
 
       {tab === 'solicitudes' ? (
         detalle ? (
-          <Detalle
-            solicitud={solicitudes.find((s) => s.id === detalle)}
-            onVolver={() => setDetalle(null)}
-            onGrabar={() => setGrabando(true)}
-            onDecidir={decidirSolicitud}
-            onPagar={pagarReparacion}
-          />
+          <Detalle solicitud={solicitudes.find((s) => s.id === detalle)} onVolver={() => setDetalle(null)} onGrabar={() => setGrabando(true)} onDecidir={decidirSolicitud} onPagar={pagarReparacion} />
         ) : (
           <Lista solicitudes={solicitudes} onGrabar={() => setGrabando(true)} onVer={abrirDetalle} />
         )
@@ -191,34 +224,21 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
 
       {pagoRetorno ? <div className={`a-resultado ${pagoRetorno === 'confirmado' ? 'a-resultado--ok' : pagoRetorno === 'pendiente' ? 'a-resultado--no' : ''}`} role="status" aria-live="polite">
         <b>{pagoRetorno === 'confirmado' ? 'Pago Exitoso' : pagoRetorno === 'verificando' ? 'Verificando pago…' : 'Pago aún no confirmado'}</b>
-        {pagoRetorno === 'pendiente' ? <span>El backend todavía no registra la aprobación de Mercado Pago. Revisa el estado en unos momentos.</span> : null}
       </div> : null}
 
       {nav}
 
-      {grabando ? (
-        <Grabador titulo="Graba el problema de tu calefón" duracionMinima={60} onCerrar={() => setGrabando(false)} onUsar={agregarVideo} />
-      ) : null}
+      {grabando ? <Grabador titulo="Graba el problema de tu calefón" duracionMinima={60} onCerrar={() => setGrabando(false)} onUsar={agregarVideo} /> : null}
 
       {mostrarCompositor ? (
         <Hoja abierta onCerrar={() => {}} titulo="Preparar solicitud">
           {direcciones.length > 1 ? (
             <div className="a-bloque">
               <h2 className="a-bloque__titulo"><span>📍</span> Dirección de la visita</h2>
-              <select
-                value={direccionSel?.id || ''}
-                onChange={(e) => {
-                  const d = direcciones.find((x) => x.id === e.target.value) || null
-                  setDireccionSel(d)
-                }}
-                style={{ width: '100%', padding: 10, borderRadius: 10 }}
-              >
+              <select value={direccionSel?.id || ''} onChange={(e) => { const d = direcciones.find((x) => x.id === e.target.value) || null; setDireccionSel(d) }} style={{ width: '100%', padding: 10, borderRadius: 10 }}>
                 <option value="">Usar dirección del perfil ({perfil?.domicilio})</option>
-                {direcciones.map((d) => (
-                  <option key={d.id} value={d.id}>{d.label ? `${d.label}: ` : ''}{d.address}</option>
-                ))}
+                {direcciones.map((d) => <option key={d.id} value={d.id}>{d.label ? `${d.label}: ` : ''}{d.address}</option>)}
               </select>
-              <p className="a-bloque__pie">Puedes elegir otra dirección guardada para este RUT.</p>
             </div>
           ) : null}
 
@@ -228,15 +248,11 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
               {videos.map((v, i) => (
                 <div key={i} style={{ position: 'relative', width: 140 }}>
                   <video src={v.url} style={{ width: '100%', borderRadius: 12 }} controls />
-                  <button type="button" onClick={() => quitarVideo(i)} style={{ position: 'absolute', top: 4, right: 4, background: '#e74c3c', color: '#fff', border: 'none', borderRadius: '50%', width: 28, height: 28, cursor: 'pointer' }} aria-label="Quitar video">✕</button>
+                  <button type="button" onClick={() => quitarVideo(i)} style={{ position: 'absolute', top: 4, right: 4, background: '#e74c3c', color: '#fff', border: 'none', borderRadius: '50%', width: 28, height: 28, cursor: 'pointer' }}>✕</button>
                 </div>
               ))}
             </div>
-            {videos.length < 3 ? (
-              <button type="button" className="a-btn a-btn--fantasma" onClick={() => setGrabando(true)}>
-                + Agregar otro video (60s mínimo)
-              </button>
-            ) : null}
+            {videos.length < 3 ? <button type="button" className="a-btn a-btn--fantasma" onClick={() => setGrabando(true)}>+ Agregar otro video (60s mínimo)</button> : null}
           </div>
 
           <div className="a-bloque">
@@ -245,20 +261,14 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
               {fotos.map((f, i) => (
                 <div key={i} style={{ position: 'relative', width: 100 }}>
                   <img src={f.url} alt="" style={{ width: '100%', borderRadius: 12 }} />
-                  <button type="button" onClick={() => quitarFoto(i)} style={{ position: 'absolute', top: 4, right: 4, background: '#e74c3c', color: '#fff', border: 'none', borderRadius: '50%', width: 24, height: 24, cursor: 'pointer' }} aria-label="Quitar foto">✕</button>
+                  <button type="button" onClick={() => quitarFoto(i)} style={{ position: 'absolute', top: 4, right: 4, background: '#e74c3c', color: '#fff', border: 'none', borderRadius: '50%', width: 24, height: 24, cursor: 'pointer' }}>✕</button>
                 </div>
               ))}
             </div>
-            {fotos.length < 3 ? (
-              <label className="a-btn a-btn--fantasma" style={{ cursor: 'pointer' }}>
-                + Agregar foto del daño
-                <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) agregarFoto(f) }} />
-              </label>
-            ) : null}
+            {fotos.length < 3 ? <label className="a-btn a-btn--fantasma" style={{ cursor: 'pointer' }}>+ Agregar foto del daño<input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) agregarFoto(f) }} /></label> : null}
           </div>
 
           {errorEnvio ? <p className="a-auth__error" role="alert">{errorEnvio}</p> : null}
-
           <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={() => void enviarSolicitud()} disabled={enviando || videos.length === 0}>
             {enviando ? 'Subiendo...' : `Enviar solicitud (${videos.length} video${videos.length === 1 ? '' : 's'}, ${fotos.length} foto${fotos.length === 1 ? '' : 's'})`}
           </button>
@@ -273,11 +283,12 @@ export function ClientApp({ onRol, onSalir }: { onRol: () => void; onSalir: () =
   )
 }
 
-/* ---------------- Inicio ---------------- */
+/* ---------------- Inicio con tarjeta de ubicación ---------------- */
 
-function Inicio({ solicitudes, onGrabar, onVer, onIr, onRol, onSalir, onPerfil, nombre, esAdmin }: {
+function Inicio({ solicitudes, onGrabar, onVer, onIr, onRol, onSalir, onPerfil, nombre, esAdmin, ubicacionActiva, onActivarUbicacion, onDesactivarUbicacion, ubicacionMsg }: {
   solicitudes: Solicitud[]; onGrabar: () => void; onVer: (id: string) => void; onIr: (t: Tab) => void
   onRol: () => void; onSalir: () => void; onPerfil: () => void; nombre: string; esAdmin: boolean
+  ubicacionActiva: boolean; onActivarUbicacion: () => void; onDesactivarUbicacion: () => void; ubicacionMsg: string
 }) {
   const ultima = solicitudes[0]
   const pendientes = solicitudes.filter((s) => s.estado === 'respondida').length
@@ -289,6 +300,39 @@ function Inicio({ solicitudes, onGrabar, onVer, onIr, onRol, onSalir, onPerfil, 
         <button type="button" className="a-rol-btn" onClick={onSalir}>Salir</button>
       </div>} />
       <main className="a-main">
+        <section className="a-bloque" style={{
+          padding: 16, marginBottom: 14,
+          background: ubicacionActiva ? 'rgba(24,161,80,0.12)' : 'rgba(231,76,60,0.12)',
+          border: `2px solid ${ubicacionActiva ? '#18a150' : '#e74c3c'}`,
+          borderRadius: 18,
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <div>
+              <b style={{ fontSize: 16 }}>{ubicacionActiva ? '🟢 Ubicación activada' : '🔴 Ubicación desactivada'}</b>
+              <p style={{ margin: '4px 0 0 0', fontSize: 13, opacity: 0.8 }}>El técnico sabrá dónde está tu domicilio.</p>
+            </div>
+            <button
+              type="button"
+              onClick={ubicacionActiva ? onDesactivarUbicacion : onActivarUbicacion}
+              style={{
+                background: ubicacionActiva ? '#e74c3c' : '#18a150',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 999,
+                padding: '12px 18px',
+                fontWeight: 800,
+                fontSize: 14,
+                cursor: 'pointer',
+                boxShadow: `0 0 12px ${ubicacionActiva ? '#e74c3c' : '#18a150'}`,
+                minWidth: 120,
+              }}
+            >
+              {ubicacionActiva ? 'Desactivar' : 'Activar'}
+            </button>
+          </div>
+          {ubicacionMsg ? <p style={{ marginTop: 8, fontSize: 13, fontWeight: 700 }}>{ubicacionMsg}</p> : null}
+        </section>
+
         <section className="a-hero">
           <span className="a-hero__sello">100% visual</span>
           <div className="a-hero__fila">
@@ -381,10 +425,7 @@ function Lista({ solicitudes, onGrabar, onVer }: { solicitudes: Solicitud[]; onG
 
 function Detalle({ solicitud, onVolver, onGrabar, onDecidir, onPagar }: {
   solicitud?: Solicitud & { adjuntos?: Adjunto[] }
-  onVolver: () => void
-  onGrabar: () => void
-  onDecidir: (id: string, estado: 'aceptada' | 'rechazada') => void
-  onPagar: (id: string) => void
+  onVolver: () => void; onGrabar: () => void; onDecidir: (id: string, estado: 'aceptada' | 'rechazada') => void; onPagar: (id: string) => void
 }) {
   const [efectivo, setEfectivo] = useState(false)
   useEffect(() => {
@@ -393,10 +434,8 @@ function Detalle({ solicitud, onVolver, onGrabar, onDecidir, onPagar }: {
   }, [solicitud?.id])
 
   if (!solicitud) return (<main className="a-main"><Volver onIr={onVolver} /><Vacio titulo="Solicitud no encontrada" texto="Vuelve al historial para ver tus videos." /></main>)
-
   const pagarEfectivo = () => { try { localStorage.setItem(`cash_${solicitud.id}`, '1') } catch {}; setEfectivo(true) }
   const cambiarAMercadoPago = () => { try { localStorage.removeItem(`cash_${solicitud.id}`) } catch {}; setEfectivo(false) }
-
   const adjuntos = (solicitud.adjuntos || []) as Adjunto[]
   const adjVideos = adjuntos.filter((a) => a.kind === 'video')
   const adjFotos = adjuntos.filter((a) => a.kind === 'photo')
@@ -406,7 +445,6 @@ function Detalle({ solicitud, onVolver, onGrabar, onDecidir, onPagar }: {
       <AppBar sub={`Solicitud #${solicitud.id.slice(-4).toUpperCase()}`} titulo="Tu reparación" />
       <main className="a-main">
         <Volver onIr={onVolver} />
-
         <section className="a-bloque">
           <h2 className="a-bloque__titulo"><span>1</span> Tu video</h2>
           <Reproductor videoId={solicitud.videoCliente} />
@@ -465,265 +503,4 @@ function Detalle({ solicitud, onVolver, onGrabar, onDecidir, onPagar }: {
                 <button type="button" className="a-decision__btn a-decision__btn--si" onClick={() => onDecidir(solicitud.id, 'aceptada')}><IcCheck size={30} /> ACEPTAR</button>
                 <button type="button" className="a-decision__btn a-decision__btn--no" onClick={() => onDecidir(solicitud.id, 'rechazada')}><IcCerrarSimple /> RECHAZAR</button>
               </div>
-            ) : null}
-
-            {solicitud.estado === 'aceptada' ? (
-              <div className="a-resultado a-resultado--ok">
-                <IcCheck size={34} />
-                <b>Presupuesto aceptado</b>
-                {efectivo ? (
-                  <>
-                    <span>Pagas en efectivo al técnico</span>
-                    <button type="button" className="a-btn a-btn--fantasma" onClick={cambiarAMercadoPago}>Cambiar a Mercado Pago</button>
-                  </>
-                ) : (
-                  <>
-                    <span>Elige cómo pagar</span>
-                    <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={pagarEfectivo}>PAGAR EN EFECTIVO AL TÉCNICO</button>
-                    <button type="button" className="a-btn a-btn--fantasma a-btn--gigante" onClick={() => onPagar(solicitud.id)}>PAGAR CON MERCADO PAGO</button>
-                  </>
-                )}
-              </div>
-            ) : null}
-
-            {solicitud.estado === 'pagada' ? (
-              <div className="a-resultado a-resultado--ok"><IcCheck size={34} /><b>Pago confirmado</b><span>Don Sordo coordinará la visita contigo.</span></div>
-            ) : null}
-
-            {solicitud.estado === 'rechazada' ? (
-              <div className="a-resultado a-resultado--no">
-                <IcCerrarSimple /><b>Presupuesto rechazado</b>
-                <span>Puedes grabar un video nuevo cuando quieras.</span>
-                <button type="button" className="a-btn a-btn--fantasma" onClick={onGrabar}><IcCamara size={20} /> Grabar otro video</button>
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-      </main>
-    </>
-  )
-}
-
-function FotoAdjunta({ mediaId }: { mediaId: string }) {
-  const [url, setUrl] = useState<string | null>(null)
-  useEffect(() => {
-    let vivo = true
-    void (async () => {
-      try {
-        const r = await authenticatedFetch(`/api/media/${encodeURIComponent(mediaId)}/url`)
-        if (r.ok) { const j = await r.json(); if (vivo) setUrl(j.url) }
-      } catch {}
-    })()
-    return () => { vivo = false }
-  }, [mediaId])
-  if (!url) return <div style={{ aspectRatio: '1 / 1', background: '#eee', borderRadius: 12 }} />
-  return <img src={url} alt="" style={{ width: '100%', borderRadius: 12, objectFit: 'cover' }} />
-}
-
-function IcCerrarSimple() {
-  return (<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>)
-}
-
-/* ---------------- PerfilCliente ---------------- */
-
-function PerfilCliente({ inicial, guardar, compacta = false }: {
-  inicial: ClientProfile | null
-  guardar: (value: ClientProfile) => Promise<void>
-  compacta?: boolean
-}) {
-  const { prefs, update } = usePrefs()
-  const [rut, setRut] = useState(inicial?.rut || '')
-  const [nombres, setNombres] = useState(inicial?.nombres || '')
-  const [domicilio, setDomicilio] = useState(inicial?.domicilio || '')
-  const [banos, setBanos] = useState(inicial?.banos === '' || inicial?.banos === undefined ? '' : String(inicial.banos))
-  const [llaves, setLlaves] = useState(inicial?.llavesAguaCaliente === '' || inicial?.llavesAguaCaliente === undefined ? '' : String(inicial.llavesAguaCaliente))
-  const [ubicacion, setUbicacion] = useState<{ lat: number; lng: number } | null>(
-    inicial?.latitude != null && inicial?.longitude != null ? { lat: inicial.latitude, lng: inicial.longitude } : null
-  )
-  const [ubicacionError, setUbicacionError] = useState('')
-  const [buscandoUbicacion, setBuscandoUbicacion] = useState(false)
-  const [error, setError] = useState('')
-  const [guardando, setGuardando] = useState(false)
-
-  const usarUbicacion = () => {
-    setUbicacionError('')
-    if (!navigator.geolocation) { setUbicacionError('Tu navegador no soporta ubicación'); return }
-    setBuscandoUbicacion(true)
-    navigator.geolocation.getCurrentPosition(
-      (pos) => { setUbicacion({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setBuscandoUbicacion(false) },
-      (err) => {
-        setBuscandoUbicacion(false)
-        if (err.code === 1) setUbicacionError('Permiso denegado. Activa la ubicación en el navegador.')
-        else setUbicacionError('No se pudo obtener la ubicación. Intenta de nuevo.')
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    )
-  }
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    setGuardando(true); setError('')
-    try {
-      await guardar({ rut, nombres, domicilio, banos: Number(banos), llavesAguaCaliente: Number(llaves), latitude: ubicacion?.lat ?? null, longitude: ubicacion?.lng ?? null })
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'No se pudo guardar el perfil')
-    } finally { setGuardando(false) }
-  }
-
-  return (
-    <main className={`a-main ${compacta ? 'a-profile-main--compact' : ''}`}>
-      {!compacta ? <AppBar sub="Datos del domicilio" titulo="Completa tu perfil" /> : null}
-      <form className="a-profile-form" onSubmit={(event) => void submit(event)}>
-        {!compacta ? <p>Estos datos ayudan al técnico a preparar la visita. Tu RUT y domicilio quedan protegidos en tu cuenta.</p> : null}
-        <label className="a-form__campo"><span>RUT</span><input required autoComplete="off" inputMode="text" maxLength={12} value={rut} onChange={(event) => setRut(event.target.value)} placeholder="12.345.678-5" /></label>
-        <label className="a-form__campo"><span>Nombres y apellidos</span><input required autoComplete="name" maxLength={191} value={nombres} onChange={(event) => setNombres(event.target.value)} /></label>
-        <label className="a-form__campo"><span>Domicilio / dirección</span><textarea required autoComplete="street-address" maxLength={500} rows={3} value={domicilio} onChange={(event) => setDomicilio(event.target.value)} /></label>
-        <div className="a-profile-form__fila">
-          <label className="a-form__campo"><span>Baños</span><input required type="number" min="0" max="30" step="1" value={banos} onChange={(event) => setBanos(event.target.value)} /></label>
-          <label className="a-form__campo"><span>Llaves de agua caliente</span><input required type="number" min="0" max="30" step="1" value={llaves} onChange={(event) => setLlaves(event.target.value)} /></label>
-        </div>
-
-        <div className="a-form__campo">
-          <span>📍 Ubicación del calefón</span>
-          {ubicacion ? (
-            <>
-              <p className="a-bloque__pie">✓ Ubicación guardada: {ubicacion.lat.toFixed(5)}, {ubicacion.lng.toFixed(5)}</p>
-              <button type="button" className="a-btn a-btn--fantasma" onClick={usarUbicacion} disabled={buscandoUbicacion}>{buscandoUbicacion ? 'Buscando…' : 'Actualizar ubicación'}</button>
-            </>
-          ) : (
-            <button type="button" className="a-btn a-btn--naranja" onClick={usarUbicacion} disabled={buscandoUbicacion}>{buscandoUbicacion ? 'Buscando…' : '📍 Usar mi ubicación actual'}</button>
-          )}
-          {ubicacionError ? <p className="a-auth__error" role="alert">{ubicacionError}</p> : null}
-        </div>
-
-        <div className="a-form__campo">
-          <span>⚙ Accesibilidad</span>
-          <label className="a-form__campo"><span>Tamaño de letra</span>
-            <select value={prefs.fontSize} onChange={(e) => update({ fontSize: e.target.value as any })}>
-              <option value="normal">Normal</option><option value="grande">Grande</option><option value="muy-grande">Muy grande</option>
-            </select>
-          </label>
-          <label className="a-form__campo"><span>Modo daltónico</span>
-            <select value={prefs.colorMode} onChange={(e) => update({ colorMode: e.target.value as any })}>
-              <option value="normal">Normal</option><option value="daltonico">Daltónico</option>
-            </select>
-          </label>
-          <label className="a-form__campo"><span>Apariencia</span>
-            <select value={prefs.appearance} onChange={(e) => update({ appearance: e.target.value as any })}>
-              <option value="normal">Original</option><option value="glass">Glassmorfismo</option><option value="contrast">Alto contraste</option>
-            </select>
-          </label>
-          <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={() => update({})}>Aplicar accesibilidad</button>
-          <button type="button" className="a-btn a-btn--fantasma" onClick={async () => {
-            const { pedirPermisoNotificaciones } = await import('../notifications')
-            await pedirPermisoNotificaciones()
-            if ('vibrate' in navigator) navigator.vibrate([200, 100, 200])
-            alert('Notificaciones y vibración activadas')
-          }}>
-            🔔 Activar notificaciones y vibración
-          </button>
-        </div>
-
-        {error ? <p className="a-auth__error" role="alert">{error}</p> : null}
-        <button className="a-btn a-btn--naranja a-btn--gigante" type="submit" disabled={guardando}>{guardando ? 'Guardando…' : inicial ? 'Guardar perfil' : 'Continuar'}</button>
-      </form>
-    </main>
-  )
-}
-
-function PagosCliente({ recibos }: { recibos: ReturnType<typeof useApp>['recibos'] }) {
-  return <>
-    <AppBar sub="Historial de cobros" titulo="Mis pagos" />
-    <main className="a-main">
-      <p className="a-bloque__pie">Consulta y descarga tus comprobantes simplificados. No son boletas tributarias SII.</p>
-      {recibos.length ? <section className="a-bloque a-receipts">
-        {recibos.map((recibo) => <a className="a-receipt-link" key={recibo.id} href={`/api/receipts/${encodeURIComponent(recibo.id)}.pdf`}>
-          <span>{recibo.codigo} · {clp(recibo.monto)} · {new Date(recibo.fecha).toLocaleDateString('es-CL')}</span><b>Descargar PDF</b>
-        </a>)}
-      </section> : <Vacio titulo="Aún no tienes pagos" texto="Tus comprobantes aparecerán aquí después de confirmar un pago." icono={<span aria-hidden="true">$</span>} />}
-    </main>
-  </>
-}
-
-/* ---------------- Tienda ---------------- */
-
-function Tienda({ productos, recibos, onAviso, onCheckout }: {
-  productos: ReturnType<typeof useApp>['productos']
-  recibos: ReturnType<typeof useApp>['recibos']
-  onAviso: (t: string) => void
-  onCheckout: (items: Array<{ id: string; cantidad: number }>) => Promise<void>
-}) {
-  const [carrito, setCarrito] = useState<Record<string, number>>({})
-  const [abierto, setAbierto] = useState(false)
-
-  const items = useMemo(() => productos.filter((p) => carrito[p.id]).map((p) => ({ ...p, cantidad: carrito[p.id] })), [productos, carrito])
-  const unidades = items.reduce((a, i) => a + i.cantidad, 0)
-  const total = items.reduce((a, i) => a + i.precio * i.cantidad, 0)
-
-  const sumar = (id: string) => setCarrito((c) => {
-    const producto = productos.find((p) => p.id === id)
-    if (!producto || (c[id] ?? 0) >= producto.stock) return c
-    return { ...c, [id]: (c[id] ?? 0) + 1 }
-  })
-
-  return (
-    <>
-      <AppBar sub="Repuestos originales" titulo="Tienda" accion={
-        <button type="button" className="a-carrito-btn" onClick={() => setAbierto(true)} aria-label="Ver carrito">
-          <IcCarrito size={24} />{unidades > 0 ? <i>{unidades}</i> : null}
-        </button>
-      } />
-      <main className="a-main a-main--tienda">
-        {productos.length === 0 ? <Vacio titulo="Tienda vacía" texto="Don Sordo todavía no publica repuestos." /> : (
-          <div className="a-productos">
-            {productos.map((p) => (
-              <article key={p.id} className="a-producto">
-                <div className="a-producto__foto">
-                  <img src={p.foto} alt={p.nombre} loading="lazy" />
-                  {carrito[p.id] ? <span className="a-producto__cant">{carrito[p.id]}</span> : null}
-                </div>
-                <div className="a-producto__cuerpo">
-                  <h3>{p.nombre}</h3>
-                  <small>{p.marca || 'Marca por confirmar'} · {p.stock > 0 ? `${p.stock} disponibles` : 'Agotado'}</small>
-                  <div className="a-producto__fila">
-                    <strong>{clp(p.precio)}</strong>
-                    <button type="button" className="a-mas" disabled={p.stock <= 0 || (carrito[p.id] || 0) >= p.stock} onClick={() => sumar(p.id)} aria-label={`Agregar ${p.nombre}`}><IcMas size={22} /></button>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </main>
-
-      {unidades > 0 ? (
-        <button type="button" className="a-barra-carro" onClick={() => setAbierto(true)}>
-          <span className="a-barra-carro__num">{unidades}</span>
-          <span className="a-barra-carro__txt"><small>Total</small><b>{clp(total)}</b></span>
-          <span className="a-barra-carro__cta">Ver carrito</span>
-        </button>
-      ) : null}
-
-      <Hoja abierta={abierto} onCerrar={() => setAbierto(false)} titulo="Tu carrito">
-        {items.length === 0 ? <p className="a-hoja__vacio">Todavía no agregas repuestos.</p> : (
-          <>
-            <ul className="a-carro-lista">
-              {items.map((i) => (
-                <li key={i.id}>
-                  <img src={i.foto} alt="" />
-                  <span><b>{i.nombre}</b><small>{i.cantidad} × {clp(i.precio)}</small></span>
-                  <strong>{clp(i.cantidad * i.precio)}</strong>
-                </li>
-              ))}
-            </ul>
-            <div className="a-carro-total"><span>Total</span><strong>{clp(total)}</strong></div>
-            <button type="button" className="a-btn a-btn--naranja a-btn--gigante" onClick={async () => {
-              try { await onCheckout(items.map((item) => ({ id: item.id, cantidad: item.cantidad }))) }
-              catch (error) { onAviso(error instanceof Error ? error.message : 'No se pudo iniciar el pago') }
-            }}>Enviar pedido a Don Sordo</button>
-          </>
-        )}
-      </Hoja>
-    </>
-  )
-}
+            ) :
